@@ -8,11 +8,12 @@ One PostgreSQL database, one Alembic graph (`backend/alembic/versions`):
 | 0002 | Seeds the free **trial** plan | insert-only |
 | 0003 | `plan_capabilities`, `tenant_capability_overrides`, `platform_capability_controls`, `tenants.policy_revision` | Grants every existing plan its current Calling Agent access (+outbound if `features.outbound`) and the starter Business Assistant package — no existing tenant loses access |
 | 0004 | Connect (`connector_connections`) and Assistant (`assistant_conversations`, `assistant_messages`, `memory_items`, `assistant_actions`, `reminders`, `notifications`, `assistant_preferences`) | new tables only |
+| 0005 | Outbound dialer + instant leads: `lead_sources`, `lead_intakes`; campaign columns `kind`, `max_calls_per_minute`, `dedupe_days`, `max_minutes`, `auto_pause_after_failures`, `consecutive_failures`, `pause_reason`; `campaign_contacts.callbacks` | additive; server defaults apply to existing campaigns (pacing 10/min, dedupe 30 days, auto-pause after 5 failures) |
 
 ## Procedure (staging first, then production)
 1. **Backup**: `scripts/backup.sh /var/backups/kokila` and confirm the `.sha256` file; copy off-host.
 2. **Dry review**: `docker compose run --rm api alembic upgrade head --sql > /tmp/upgrade.sql` and review.
-3. **Stop writers** for the window (`docker compose stop worker beat`); the API can stay up — revisions 0003/0004 are additive.
+3. **Stop writers** for the window (`docker compose stop worker beat`); the API can stay up — revisions 0003–0005 are additive.
 4. **Migrate**: `docker compose run --rm migrate` (single job; never from every replica).
 5. **Verify**:
    ```sql

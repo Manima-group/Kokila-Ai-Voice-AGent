@@ -31,6 +31,7 @@ EVENT_TYPES = [
     "appointment.cancelled",
     "appointment.rescheduled",
     "contact.opted_out",
+    "lead.received",
 ]
 
 

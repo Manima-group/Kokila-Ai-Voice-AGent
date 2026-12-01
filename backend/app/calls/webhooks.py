@@ -80,10 +80,19 @@ def _handle_inbound(db: Session, provider: VoiceProvider, route_key: str, payloa
     except AppError as exc:
         log.warning("inbound call blocked by entitlement: %s", exc.code)
         return {"call_inbound": {}}
+    from app.campaigns.service import caller_memory
+    from app.contacts.models import Contact
+
+    memory = {"customer_name": "", "previous_call_summary": "", "previous_call_outcome": ""}
+    caller = try_normalize(ev.from_number)
+    if caller:
+        contact = db.scalar(select(Contact).where(Contact.tenant_id == tenant.id, Contact.phone_e164 == caller))
+        if contact is not None:
+            memory = caller_memory(db, tenant.id, contact)
     return {
         "call_inbound": {
             "override_agent_id": agent.provider_agent_id,
-            "dynamic_variables": {"company_name": tenant.name},
+            "dynamic_variables": {"company_name": tenant.name, **memory},
             "metadata": {"kokila_tenant_id": str(tenant.id), "kokila_phone_number_id": str(number.id)},
         }
     }

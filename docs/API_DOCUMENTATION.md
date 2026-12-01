@@ -30,7 +30,7 @@ curl -X PATCH $API/api/v1/admin/tenants/$TENANT/capabilities -H "Authorization: 
   -d '{"changes":[{"key":"product.calling_agent","enabled":false}],"expected_revision":1,"reason":"Assistant-only contract"}'
 ```
 
-## Endpoints (144 operations)
+## Endpoints (153 operations)
 
 
 ### admin
@@ -158,6 +158,7 @@ curl -X PATCH $API/api/v1/admin/tenants/$TENANT/capabilities -H "Authorization: 
 | GET | `/api/v1/campaigns` | List Campaigns |
 | POST | `/api/v1/campaigns` | Create Campaign |
 | GET | `/api/v1/campaigns/{campaign_id}` | Get Campaign |
+| PATCH | `/api/v1/campaigns/{campaign_id}` | Update Campaign |
 | GET | `/api/v1/campaigns/{campaign_id}/attempts` | Attempts |
 | POST | `/api/v1/campaigns/{campaign_id}/cancel` | Cancel |
 | GET | `/api/v1/campaigns/{campaign_id}/contacts` | Campaign Contacts |
@@ -193,6 +194,17 @@ curl -X PATCH $API/api/v1/admin/tenants/$TENANT/capabilities -H "Authorization: 
 | GET | `/api/v1/suppression` | List Suppression |
 | POST | `/api/v1/suppression` | Add Suppression |
 | DELETE | `/api/v1/suppression/{entry_id}` | Remove Suppression |
+
+### instant-leads
+
+| Method | Path | Summary |
+|---|---|---|
+| POST | `/api/v1/intake/leads` | Intake Lead |
+| GET | `/api/v1/lead-sources` | List Sources |
+| POST | `/api/v1/lead-sources` | Create Source |
+| PATCH | `/api/v1/lead-sources/{source_id}` | Update Source |
+| GET | `/api/v1/lead-sources/{source_id}/intakes` | List Intakes |
+| POST | `/api/v1/lead-sources/{source_id}/rotate-key` | Rotate Key |
 
 ### integrations
 
@@ -272,6 +284,8 @@ curl -X PATCH $API/api/v1/admin/tenants/$TENANT/capabilities -H "Authorization: 
 
 | Method | Path | Summary |
 |---|---|---|
+| GET | `/api/v1/webhooks/meta/{source_id}` | Meta Verify |
+| POST | `/api/v1/webhooks/meta/{source_id}` | Meta Webhook |
 | POST | `/api/v1/webhooks/razorpay` | Razorpay Webhook |
 | POST | `/api/v1/webhooks/{provider}` | Provider Webhook |
 | POST | `/api/v1/webhooks/{provider}/accounts/{account_id}` | Provider Account Webhook |

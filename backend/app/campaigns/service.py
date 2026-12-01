@@ -1,6 +1,7 @@
 """Consent-based outbound campaign engine: eligibility, compliance gates, dispatch, retries."""
 
 import logging
+import math
 import uuid
 from datetime import UTC, datetime, time, timedelta
 from typing import Any
@@ -27,6 +28,26 @@ log = logging.getLogger("kokila.campaigns")
 LEGAL_START, LEGAL_END, LEGAL_TZ = time(9, 0), time(21, 0), ZoneInfo("Asia/Kolkata")
 RETRYABLE_OUTCOMES = {"no_answer", "busy", "failed"}
 ACTIVE_ATTEMPT = ("queued", "dispatched", "in_progress")
+MAX_CALLBACKS = 2  # "call me later" reschedules allowed per contact, on top of max_attempts
+CALLBACK_HORIZON = timedelta(days=30)
+# A call that reached a person (or a final decision) counts as "already called" for cross-campaign dedupe.
+REACHED_OUTCOMES = {
+    "interested",
+    "qualified",
+    "not_interested",
+    "callback_requested",
+    "appointment_requested",
+    "appointment_confirmed",
+    "human_transfer",
+    "do_not_call",
+}
+OUTCOME_BUCKETS = {
+    "interested": {"interested", "qualified", "appointment_requested", "appointment_confirmed", "human_transfer"},
+    "call_back": {"callback_requested"},
+    "not_interested": {"not_interested", "do_not_call"},
+    "no_answer_retrying": {"no_answer", "busy", "failed", "voicemail"},
+}
+DEFAULT_CALL_SECONDS = 90
 
 
 def kill_switch_on(db: Session) -> bool:
@@ -73,13 +94,62 @@ def compliance_problems(db: Session, campaign: Campaign, tenant: Tenant, provide
     return problems
 
 
+def called_recently(db: Session, campaign: Campaign, contact: Contact, at: datetime | None = None) -> bool:
+    """True if another campaign already reached this number within campaign.dedupe_days ("never call twice")."""
+    if campaign.dedupe_days <= 0:
+        return False
+    since = (at or datetime.now(UTC)) - timedelta(days=campaign.dedupe_days)
+    hit = db.scalar(
+        select(Call.id)
+        .where(
+            Call.tenant_id == campaign.tenant_id,
+            Call.contact_id == contact.id,
+            Call.direction == "outbound",
+            Call.campaign_id.is_distinct_from(campaign.id),
+            Call.outcome.in_(REACHED_OUTCOMES),
+            Call.created_at >= since,
+        )
+        .limit(1)
+    )
+    return hit is not None
+
+
 def contact_eligibility(db: Session, campaign: Campaign, contact: Contact, at: datetime | None = None) -> str | None:
     """Return None if eligible, else the reason."""
     if is_suppressed(db, campaign.tenant_id, contact.phone_e164):
         return "suppressed"
     if not valid_consent(db, campaign.tenant_id, contact.id, campaign.purpose, at):
         return "no_valid_consent"
+    if called_recently(db, campaign, contact, at):
+        return "called_recently"
     return None
+
+
+def campaign_minutes_used(db: Session, campaign_id: uuid.UUID) -> float:
+    from app.billing.models import UsageRecord
+
+    used = db.scalar(
+        select(func.coalesce(func.sum(UsageRecord.quantity), 0))
+        .join(Call, Call.id == UsageRecord.call_id)
+        .where(Call.campaign_id == campaign_id, UsageRecord.kind == "voice_minutes")
+    )
+    return float(used or 0)
+
+
+def auto_pause(campaign: Campaign, reason: str) -> None:
+    if campaign.status == "running":
+        campaign.status, campaign.pause_reason = "paused", reason
+        log.warning("campaign %s auto-paused: %s", campaign.id, reason)
+
+
+def record_dial_result(campaign: Campaign, *, connected: bool) -> None:
+    """Track consecutive carrier/provider failures; pause when the threshold is reached."""
+    if connected:
+        campaign.consecutive_failures = 0
+        return
+    campaign.consecutive_failures = (campaign.consecutive_failures or 0) + 1
+    if campaign.auto_pause_after_failures > 0 and campaign.consecutive_failures >= campaign.auto_pause_after_failures:
+        auto_pause(campaign, "carrier_rejections")
 
 
 def evaluate_contacts(db: Session, campaign: Campaign) -> dict:
@@ -106,7 +176,7 @@ def start_campaign(db: Session, campaign: Campaign) -> dict:
     counts = evaluate_contacts(db, campaign)
     if counts["eligible"] == 0:
         raise AppError("No eligible contacts (consent/suppression checks)", code="no_eligible_contacts", status_code=409)
-    campaign.status = "running"
+    campaign.status, campaign.pause_reason, campaign.consecutive_failures = "running", None, 0
     return counts
 
 
@@ -134,10 +204,28 @@ def dispatch_campaign(db: Session, campaign: Campaign, now: datetime | None = No
     if problems:
         stats["reason"] = ",".join(problems)
         return stats
+    if campaign.max_minutes is not None and campaign_minutes_used(db, campaign.id) >= campaign.max_minutes:
+        auto_pause(campaign, "minute_cap_reached")
+        db.commit()
+        stats["reason"] = "minute_cap_reached"
+        return stats
     active = db.scalar(select(func.count()).select_from(CallAttempt).where(CallAttempt.campaign_id == campaign.id, CallAttempt.status.in_(ACTIVE_ATTEMPT))) or 0
     capacity = campaign.max_concurrency - active
     if capacity <= 0:
         stats["reason"] = "campaign_concurrency_limit"
+        return stats
+    # Pacing: never start more than max_calls_per_minute dials in any rolling minute.
+    recent = (
+        db.scalar(
+            select(func.count())
+            .select_from(CallAttempt)
+            .where(CallAttempt.campaign_id == campaign.id, CallAttempt.dispatched_at > now - timedelta(minutes=1), CallAttempt.dispatched_at <= now)
+        )
+        or 0
+    )
+    capacity = min(capacity, campaign.max_calls_per_minute - recent)
+    if capacity <= 0:
+        stats["reason"] = "pacing_limit"
         return stats
     due = db.scalars(
         select(CampaignContact)
@@ -154,6 +242,9 @@ def dispatch_campaign(db: Session, campaign: Campaign, now: datetime | None = No
     number = db.get(PhoneNumber, campaign.from_phone_number_id)
     assert agent is not None and number is not None
     for cc in due:
+        if campaign.status != "running":  # auto-paused mid-batch
+            stats["reason"] = campaign.pause_reason
+            break
         contact = db.get(Contact, cc.contact_id)
         assert contact is not None
         reason = contact_eligibility(db, campaign, contact, now)  # re-check at dial time
@@ -187,12 +278,13 @@ def dispatch_campaign(db: Session, campaign: Campaign, now: datetime | None = No
                     provider_agent_id=agent.provider_agent_id or "",
                     idempotency_key=attempt.idempotency_key,
                     metadata={"kokila_tenant_id": str(campaign.tenant_id), "kokila_attempt_id": str(attempt.id), "kokila_campaign_id": str(campaign.id)},
-                    dynamic_variables={"customer_name": contact.name or ""},
+                    dynamic_variables=caller_memory(db, campaign.tenant_id, contact),
                 )
             )
         except ProviderError as exc:
-            attempt.status, attempt.error = "failed", str(exc)[:500]
+            attempt.status, attempt.error, attempt.dispatched_at = "failed", str(exc)[:500], now
             _schedule_retry(campaign, cc, "failed", now, retryable=exc.retryable)
+            record_dial_result(campaign, connected=False)
             stats["failed"] += 1
             db.commit()
             continue
@@ -223,8 +315,44 @@ def dispatch_campaign(db: Session, campaign: Campaign, now: datetime | None = No
     return stats
 
 
-def _schedule_retry(campaign: Campaign, cc: CampaignContact, outcome: str | None, now: datetime, retryable: bool = True) -> None:
+def caller_memory(db: Session, tenant_id: uuid.UUID, contact: Contact) -> dict[str, str]:
+    """Dynamic variables so the agent recognises a returning customer (name + last call summary)."""
+    last = db.scalar(
+        select(Call).where(Call.tenant_id == tenant_id, Call.contact_id == contact.id, Call.summary.is_not(None)).order_by(Call.created_at.desc()).limit(1)
+    )
+    out = {"customer_name": contact.name or "", "previous_call_summary": "", "previous_call_outcome": ""}
+    if last is not None:
+        out["previous_call_summary"] = (last.summary or "")[:600]
+        out["previous_call_outcome"] = last.outcome or ""
+    return out
+
+
+def parse_callback_at(value: object, now: datetime) -> datetime | None:
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        dt = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=LEGAL_TZ)
+    if dt <= now or dt - now > CALLBACK_HORIZON:
+        return None
+    return dt
+
+
+def _schedule_retry(
+    campaign: Campaign, cc: CampaignContact, outcome: str | None, now: datetime, retryable: bool = True, callback_at: datetime | None = None
+) -> None:
     cc.last_outcome = outcome
+    if outcome == "callback_requested":
+        # "Call me later": reschedule at the time the customer asked for (or after the retry delay).
+        if cc.callbacks < MAX_CALLBACKS:
+            cc.callbacks += 1
+            cc.status, cc.next_attempt_at = "eligible", callback_at or now + timedelta(minutes=campaign.retry_delay_minutes)
+        else:
+            cc.status = "completed"
+        return
     if retryable and outcome in RETRYABLE_OUTCOMES and cc.attempts < campaign.max_attempts:
         cc.status, cc.next_attempt_at = "eligible", now + timedelta(minutes=campaign.retry_delay_minutes)
     elif outcome in RETRYABLE_OUTCOMES or not retryable:
@@ -234,27 +362,51 @@ def _schedule_retry(campaign: Campaign, cc: CampaignContact, outcome: str | None
 
 
 def on_call_finished(db: Session, call: Call) -> None:
+    """Apply a finished call to its campaign contact.
+
+    Runs on call_ended and again on call_analyzed: the analysed outcome (e.g. "call me later") usually arrives
+    after the hang-up, so an attempt finished without an outcome is re-applied once the outcome is known.
+    """
     from app.calls.service import TERMINAL
 
     if not call.call_attempt_id or call.status not in TERMINAL:
         return
     attempt = db.get(CallAttempt, call.call_attempt_id)
-    if attempt is None or attempt.status in ("completed", "failed"):
+    if attempt is None:
         return
-    attempt.status = "completed" if call.status == "completed" else "failed"
-    attempt.outcome = call.outcome
+    first = attempt.status not in ("completed", "failed")
+    if not first and not (attempt.outcome is None and call.outcome):
+        return
     cc = db.get(CampaignContact, attempt.campaign_contact_id)
     campaign = db.get(Campaign, attempt.campaign_id)
+    if first:
+        attempt.status = "completed" if call.status == "completed" else "failed"
+        if campaign is not None:
+            # A carrier-level failure (dial_failed) counts toward auto-pause; busy/no-answer are normal and do not.
+            if call.status == "completed":
+                record_dial_result(campaign, connected=True)
+            elif call.outcome == "failed":
+                record_dial_result(campaign, connected=False)
+    attempt.outcome = call.outcome
     if cc and campaign:
+        now = datetime.now(UTC)
         if call.outcome == "do_not_call":
             cc.status, cc.last_outcome = "cancelled", "do_not_call"
         else:
-            _schedule_retry(campaign, cc, call.outcome or ("failed" if call.status == "failed" else None), datetime.now(UTC))
+            _schedule_retry(
+                campaign,
+                cc,
+                call.outcome or ("failed" if call.status == "failed" else None),
+                now,
+                callback_at=parse_callback_at((call.extracted or {}).get("callback_at"), now),
+            )
+            if cc.status == "eligible" and campaign.status == "completed":
+                campaign.status = "running"  # a late "call me later" reopens a finished list
         _maybe_complete(db, campaign)
 
 
 def _maybe_complete(db: Session, campaign: Campaign) -> None:
-    if campaign.status != "running":
+    if campaign.status != "running" or campaign.kind == "instant":  # instant queues stay open for new leads
         return
     open_count = (
         db.scalar(
@@ -291,4 +443,49 @@ def campaign_stats(db: Session, campaign_id: uuid.UUID) -> dict:
         db.execute(select(Call.outcome, func.count()).where(Call.campaign_id == campaign_id, Call.outcome.is_not(None)).group_by(Call.outcome)).all()
     )
     attempts = db.scalar(select(func.count()).select_from(CallAttempt).where(CallAttempt.campaign_id == campaign_id)) or 0
-    return {"contacts_by_status": by_status, "outcomes": by_outcome, "attempts": attempts}
+    return {"contacts_by_status": by_status, "outcomes": by_outcome, "attempts": attempts, "progress": campaign_progress(db, campaign_id)}
+
+
+def campaign_progress(db: Session, campaign_id: uuid.UUID, now: datetime | None = None) -> dict:
+    """Live view: called / remaining / outcome buckets / estimated calling time remaining."""
+    now = now or datetime.now(UTC)
+    campaign = db.get(Campaign, campaign_id)
+    assert campaign is not None
+    rows = db.execute(
+        select(CampaignContact.status, CampaignContact.attempts, CampaignContact.last_outcome).where(CampaignContact.campaign_id == campaign_id)
+    ).all()
+    buckets = dict.fromkeys(OUTCOME_BUCKETS, 0)
+    total = called = remaining = in_progress = 0
+    for status, attempts, last in rows:
+        if status in ("ineligible", "cancelled") and not attempts:
+            continue
+        total += 1
+        called += 1 if attempts else 0
+        remaining += 1 if status in ("pending", "eligible") else 0
+        in_progress += 1 if status == "in_progress" else 0
+        for name, outcomes in OUTCOME_BUCKETS.items():
+            if last in outcomes:
+                buckets[name] += 1
+                break
+    avg = db.scalar(select(func.avg(Call.duration_seconds)).where(Call.campaign_id == campaign_id, Call.duration_seconds > 0))
+    avg_seconds = int(avg) if avg else DEFAULT_CALL_SECONDS
+    per_minute = max(1e-9, min(float(campaign.max_calls_per_minute), campaign.max_concurrency * 60.0 / max(avg_seconds, 1)))
+    work = remaining + in_progress
+    calls_last_minute = (
+        db.scalar(
+            select(func.count()).select_from(CallAttempt).where(CallAttempt.campaign_id == campaign_id, CallAttempt.dispatched_at > now - timedelta(minutes=1))
+        )
+        or 0
+    )
+    return {
+        "total": total,
+        "called": called,
+        "remaining": remaining,
+        "in_progress": in_progress,
+        "buckets": buckets,
+        "avg_call_seconds": avg_seconds,
+        "calls_last_minute": calls_last_minute,
+        "eta_minutes": math.ceil(work / per_minute) if work else 0,
+        "minutes_used": campaign_minutes_used(db, campaign_id),
+        "pause_reason": campaign.pause_reason,
+    }

@@ -18,7 +18,10 @@
 - [x] Tenant compliance profile (legal name, DLT entity id, telemarketer registration, attestations) must be **approved by a Super Admin** before live outbound.
 - [x] Tenant-level outbound pause and platform-wide kill switch (audited).
 - [x] Agents disclose they are automated at the start of each call; no impersonation.
-- [x] Retries bounded (max 5 attempts, minimum 15-minute delay).
+- [x] Retries bounded (max 5 attempts, minimum 15-minute delay); customer-requested call-backs limited to 2 per contact and 30 days ahead, still inside the legal window.
+- [x] Never call twice: numbers already reached by another campaign are skipped for `dedupe_days` (default 30); one instant-lead queue never re-queues the same number.
+- [x] Pacing (max dials per minute) and auto-pause on consecutive carrier rejections protect caller-ID reputation.
+- [x] Instant leads are only dialled when the enquiry carries `consent: true`; consent wording, time, IP and enquiry id are stored as evidence. Meta lead forms rely on the tenant's form disclaimer, which must match the recorded wording.
 
 ## Operator / tenant obligations (outside the code)
 - [ ] Tenant (Principal Entity) registered on an access provider's DLT platform; telemarketer registration where applicable.

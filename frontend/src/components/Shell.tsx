@@ -30,6 +30,7 @@ const CALLING_NAV: NavItem[] = [
   { href: "/calling-agent/phone-numbers", label: "Phone numbers", icon: "phone", perm: "phone_numbers:read" },
   { href: "/calling-agent/calls", label: "Call history", icon: "list", perm: "calls:read" },
   { href: "/calling-agent/campaigns", label: "Outbound campaigns", icon: "megaphone", perm: "campaigns:read", cap: "voice.outbound" },
+  { href: "/calling-agent/instant-leads", label: "Instant leads", icon: "inbox", perm: "campaigns:read", cap: "voice.outbound" },
   { href: "/calling-agent/contacts", label: "Contacts", icon: "users", perm: "contacts:read" },
   { href: "/calling-agent/leads", label: "Leads", icon: "target", perm: "leads:read" },
   { href: "/calling-agent/appointments", label: "Appointments", icon: "calendar", perm: "appointments:read" },

@@ -3,6 +3,7 @@
 import logging
 import uuid
 from datetime import UTC, datetime
+from typing import Any
 
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
@@ -215,12 +216,24 @@ def _post_process(db: Session, call: Call, ev: NormalizedEvent) -> None:
         db,
         call.tenant_id,
         f"call.{ev.event_type.removeprefix('call_')}",
-        {
-            "call_id": str(call.id),
-            "status": call.status,
-            "outcome": call.outcome,
-            "direction": call.direction,
-            "duration_seconds": call.duration_seconds,
-            "handoff_requested": call.handoff_requested,
-        },
+        _event_payload(call, contact, ev.event_type),
     )
+
+
+def _event_payload(call: Call, contact, event_type: str) -> dict:
+    """Signed outbound webhook body. Analysed calls carry the summary and extracted fields for CRMs/sheets/WhatsApp flows."""
+    data: dict[str, Any] = {
+        "call_id": str(call.id),
+        "status": call.status,
+        "outcome": call.outcome,
+        "direction": call.direction,
+        "duration_seconds": call.duration_seconds,
+        "handoff_requested": call.handoff_requested,
+        "campaign_id": str(call.campaign_id) if call.campaign_id else None,
+    }
+    if event_type in ("call_ended", "call_analyzed"):
+        data["contact"] = {"id": str(contact.id), "phone": contact.phone_e164, "name": contact.name} if contact else None
+        data["summary"] = call.summary
+        data["sentiment"] = call.sentiment
+        data["extracted"] = {k: v for k, v in (call.extracted or {}).items() if not k.startswith("_")}
+    return data

@@ -15,7 +15,8 @@ from app.voice.base import (
 
 # Kokila language code -> Retell locale. Telugu (te-IN) is NOT in retell-sdk's language enum (checked v6.2.x),
 # so it is reported as unsupported rather than silently falling back to another language.
-RETELL_LANGS = {"en": "en-IN", "hi": "hi-IN", "kn": "kn-IN"}
+# Verified against docs.retellai.com/build/language-support (Dec 2026). Telugu and Malayalam are not listed there.
+RETELL_LANGS = {"en": "en-IN", "hi": "hi-IN", "ta": "ta-IN", "kn": "kn-IN", "mr": "mr-IN"}
 
 
 def _ts(ms: Any) -> datetime | None:

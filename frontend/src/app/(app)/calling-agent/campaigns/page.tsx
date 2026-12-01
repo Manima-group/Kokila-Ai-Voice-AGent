@@ -21,7 +21,7 @@ export default function Campaigns() {
             <tr key={c.id} className="hover:bg-panel">
               <td className="td"><Link className="font-medium text-brand-700 hover:underline" href={`/calling-agent/campaigns/${c.id}`}>{c.name}</Link></td>
               <td className="td">{c.purpose}</td>
-              <td className="td"><Badge>{c.status}</Badge></td>
+              <td className="td"><Badge>{c.status}</Badge>{c.kind === "instant" && <span className="ml-1"><Badge>instant</Badge></span>}</td>
               <td className="td">{c.window_start}–{c.window_end} <span className="text-xs text-muted">{c.timezone}</span></td>
               <td className="td">{c.max_concurrency}</td>
               <td className="td">{fmtDate(c.created_at)}</td>

@@ -49,3 +49,16 @@ KOK-17,v5 §26.4,platform.admin,admin + platform routers,tests,implemented_teste
 KOK-18,v5 §26.4,platform.billing,billing,tests,mock_verified,Razorpay live pending
 KOK-19,v5 §26.4,platform.security,"auth/deps, audit",tests,partial,"RLS, MFA, pen test pending"
 KOK-20,v5 §26.4,assistant.identity,assistant_preferences,test_assistant_identity_requires_capability,implemented_tested,
+OUT-01,Outpero parity (Dec 2026),Instant lead calling within ~30 s (forms/Meta/Sheets/webhook/API),"leadsources/*, workers.dispatch_campaign_now",tests/test_instant_leads.py,mock_verified,"Meta needs app secret + page token; live call needs Retell"
+OUT-02,Outpero parity,Bulk campaigns: concurrency + pacing + calling hours + retries,campaigns/service.py,tests/test_outbound_dialer.py,implemented_tested,
+OUT-03,Outpero parity,Live settings edits while running,PATCH /campaigns/{id},test_live_edit_rules,implemented_tested,
+OUT-04,Outpero parity,Live progress: called/remaining/ETA/outcome buckets,campaign_progress,test_live_progress_buckets_and_eta,implemented_tested,
+OUT-05,Outpero parity,Auto-retry busy/no-answer/call-me-later at requested time,_schedule_retry + callback_at,test_call_me_later_reschedules_at_requested_time,implemented_tested,
+OUT-06,Outpero parity,Auto-pause on carrier refusals; spend (talk-time) cap,record_dial_result + max_minutes,"test_carrier_rejections_auto_pause_and_resume, test_minute_cap_pauses_campaign",implemented_tested,
+OUT-07,Outpero parity,Never calls anyone twice,called_recently + instant queue uniqueness,"test_never_calls_a_reached_number_twice_across_campaigns, test_idempotency_and_never_call_twice",implemented_tested,
+OUT-08,Outpero parity,Remembers returning callers,caller_memory,"test_returning_customer_context_is_passed_to_agent, test_inbound_caller_is_recognised",implemented_tested,
+OUT-09,Outpero parity,Post-call outcomes to CRM/Sheets/WhatsApp via signed webhooks,call.ended/call.analyzed payload,test_analysed_call_webhook_payload_carries_summary_and_fields,implemented_tested,"Direct WhatsApp/Sheets connectors not built; use n8n/Pabbly"
+OUT-10,Outpero parity,7 Indian languages,LANGUAGES + RETELL_LANGS,test_languages_and_templates,partial,"Retell docs list hi/ta/kn/mr/en; te/ml unsupported by Retell"
+OUT-11,Outpero parity,Industry agent templates,agents/templates.py,test_languages_and_templates,implemented_tested,
+OUT-12,Outpero parity,Prepaid credits / per-minute talk-time billing,,,not_started,Plan + included minutes model kept; credit wallet is a separate decision
+OUT-13,Outpero parity,Digital KYC + DLT number provisioning in 5 minutes,,,not_started,Needs a telecom/SIP partner API

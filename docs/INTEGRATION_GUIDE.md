@@ -32,8 +32,34 @@ Authorization: Bearer <scoped read-only token>
 MetricResult: `{metric, title, definition, period:{from,to}, kpis:[{label,value,unit}], table:{columns,rows}|null, chart:{type,x,series:[{name,values}]}|null, warnings:[], source:{...}}`.
 **Blocker:** these endpoints do not exist in Manima Hub yet; until they do, verification returns "does not expose the Kokila Connect endpoint".
 
+## Instant leads (speed-to-lead)
+Calling Agent → **Instant leads → New lead source**. Each source has its own intake key (shown once; only a SHA-256 is stored) and, when instant calling is on, its own always-on call queue (a campaign of kind `instant`).
+
+```bash
+curl -X POST $API/api/v1/intake/leads \
+  -H "X-Kokila-Key: kkl_…" -H "Content-Type: application/json" -H "Idempotency-Key: enquiry-123" \
+  -d '{"phone":"+919876543210","name":"Priya","consent":true,"external_id":"enquiry-123","fields":{"budget":"80L"}}'
+# 202 {"intake_id":"…","status":"queued","call":"queued_now","reason":null}
+```
+
+* `Authorization: Bearer kkl_…` is accepted instead of `X-Kokila-Key`. Keep the key on your server; never put it in browser code.
+* `consent: true` records a voice consent for the source's purpose with your consent wording, time, IP and external id as evidence. Without it the enquiry becomes a lead but is **never called**.
+* Idempotent on `external_id`, else `Idempotency-Key`, else phone + date. The same number is never queued twice from one source.
+* `call` is `queued_now` (dialled by a worker within seconds; the 15-second scheduler is the fallback), `scheduled_next_window` (outside 09:00–21:00 IST or the source's hours), `waiting_campaign_paused` or `not_called`. `status` is one of `queued`, `no_consent`, `suppressed`, `called_recently`, `duplicate`, `invalid`.
+* Rate limits: `RATE_LIMIT_INTAKE_PER_MINUTE` (default 120) per source and per IP.
+* **Google Sheets / website forms / Pabbly / n8n:** the Instant leads page shows ready-to-paste cURL, server-side form and Apps Script examples.
+
+### Meta (Facebook / Instagram) Lead Ads
+1. Create a lead source of kind **Meta Lead Ads** with your Page ID and Meta app secret.
+2. In the Meta app → Webhooks → Page, subscribe to `leadgen` with the callback URL `…/api/v1/webhooks/meta/{source_id}` and the verify token shown on the page.
+3. Add a Page access token with `leads_retrieval`. Until then, leads are stored as `pending_fetch` and not called.
+
+Every POST is verified with `X-Hub-Signature-256` (HMAC-SHA256 with the app secret). Entries for other pages, and for forms outside the optional form allow-list, are ignored. Lead details are fetched from the Graph API (`META_GRAPH_VERSION`, default `v23.0`). Secrets are stored Fernet-encrypted. The consent wording you record must match the disclaimer on your Meta form.
+
 ## Outbound webhooks / n8n
-Calling Agent → Automations: add an HTTPS endpoint and copy the one-time signing secret. Verify `X-Kokila-Signature = sha256=HMAC_SHA256(secret, "{X-Kokila-Timestamp}." + body)`. Events: `call.*`, `call.handoff_requested`, `appointment.*`, `contact.opted_out`. Failed deliveries retry with backoff (max 8) then dead-letter.
+Calling Agent → Automations: add an HTTPS endpoint and copy the one-time signing secret. Verify `X-Kokila-Signature = sha256=HMAC_SHA256(secret, "{X-Kokila-Timestamp}." + body)`. Events: `call.*`, `call.handoff_requested`, `appointment.*`, `contact.opted_out`, `lead.received`. Failed deliveries retry with backoff (max 8) then dead-letter.
+
+`call.ended` and `call.analyzed` carry `contact` (id, phone, name), `campaign_id`, `summary`, `sentiment` and `extracted` (the agent's post-call fields: outcome, budget, requirement, `callback_at`, …). Use them to update a CRM or Google Sheet, or to send a WhatsApp message through n8n or Pabbly.
 
 ## Adding a connector
 1. Add a `ConnectorSpec` in `app/connect/registry.py` (adapter `planned` until real).
