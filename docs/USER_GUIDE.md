@@ -12,6 +12,29 @@ Two product cards: **Calling Agent** and **Business Assistant**, with live figur
 Overview · AI Agent Builder · Voice testing · Phone numbers · Call history (transcripts, recordings) · Outbound campaigns · Contacts · Leads · Appointments · Analytics · Automations.
 Typical path: **AI Agent Builder → New agent** (pick a template) → edit greeting, languages, rules, knowledge → **Publish** → **Voice testing → Run simulation** (mock mode, no real call) → **Phone numbers** → assign the agent. Outbound campaigns only dial contacts with recorded consent for the campaign purpose, between 9 AM and 9 PM IST.
 
+### Outbound calling
+* **Outbound campaigns.** Create a campaign, add consented contacts (by tag) and press **Start**. The live progress panel refreshes every 5 seconds and shows:
+  * contacts called out of total, remaining, and estimated calling time left;
+  * dials in the last minute and talk-time used;
+  * outcome buckets: Interested / Call back / Not interested / No answer–retrying.
+* **Settings** can be changed while a campaign runs:
+  * calling hours, parallel calls, max dials per minute (pacing);
+  * attempts and retry delay;
+  * "skip numbers reached in the last N days" (never call twice, default 30);
+  * talk-time cap in minutes;
+  * auto-pause after N consecutive carrier rejections.
+* **Retries and call-backs.** Busy and no-answer calls are retried automatically. When a customer says "call me later", the agent records `callback_at` and Kokila calls back at that time, up to two call-backs per contact.
+* **Auto-pause.** A campaign pauses itself if the carrier rejects calls repeatedly or the talk-time cap is reached; a banner explains why. Fix the cause, then **Resume**.
+* **Returning customers.** Inbound and outbound calls pass the customer's name and their last call summary to the agent, so it continues the conversation instead of starting over.
+* **Instant leads.** Calls every new enquiry from your website, Meta Lead Ads, Google Sheets or any webhook within seconds.
+  1. Create a lead source.
+  2. Copy its key (shown once).
+  3. Paste the example into your form or tool.
+
+  The **Recent enquiries** list shows each lead's result: called, retrying, call-back scheduled, or not called and why. Enquiries without consent are saved as leads but never called.
+* **Languages.** English, Hindi, Telugu, Tamil, Kannada, Malayalam and Marathi can be selected. With Retell, Hindi, Tamil, Kannada, Marathi and English are supported. Telugu and Malayalam are shown as *not supported by the current voice provider* until Retell lists them.
+* **Industry templates.** Receptionist, college admissions, real estate, appointment booking, customer support, sales follow-up, loans & insurance, hospital/clinic appointments, car dealership test drives, e-commerce order confirmation, restaurant reservations, recruitment screening, and coaching enquiries.
+
 ## Business Assistant
 - **Business mode:** ask "What were today's sales?", "Which products are low in stock?", "How many invoices are overdue?". Answers come only from connected systems and show KPI cards, charts, tables, a CSV download and the data source. **Quick reports** work even when the AI model is not configured.
 - Actions that change data (e.g. creating a follow-up task) show an **Approval needed** card; nothing changes until you press **Approve**.

@@ -25,6 +25,8 @@ from app.core.ratelimit import get_redis
 from app.db.session import engine
 from app.integrations.router import router as integrations_router
 from app.leads.router import router as leads_router
+from app.leadsources.router import intake_router, meta_router
+from app.leadsources.router import router as lead_sources_router
 from app.platform.router import router as platform_router
 from app.telephony.router import router as telephony_router
 from app.tenants.router import router as tenants_router
@@ -69,6 +71,9 @@ for r in (
     contacts_router,
     leads_router,
     campaigns_router,
+    lead_sources_router,
+    intake_router,
+    meta_router,
     calls_router,
     appointments_router,
     integrations_router,

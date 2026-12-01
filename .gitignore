@@ -15,3 +15,6 @@ coverage/
 *.log
 backups/
 *.tsbuildinfo
+celerybeat-schedule*
+dump.rdb
+*.egg-info/

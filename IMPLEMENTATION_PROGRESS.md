@@ -1,5 +1,27 @@
 # Implementation Progress
 
+## Checkpoint — 1 Dec 2026 · outbound calling (branch `feature/outbound-calling`)
+Reference: outpero.com feature set. Built and verified (mock voice provider):
+- Instant leads: lead sources, intake API, Meta Lead Ads webhook, instant call queue.
+- Dialer: pacing, never-call-twice, call-me-later call-backs, auto-pause on carrier rejections, talk-time cap, live edits while running, live progress.
+- Returning-caller memory, richer outcome webhooks, 3 more languages, 7 more industry templates, Instant leads UI and live campaign dashboard.
+
+| Check | Result |
+|---|---|
+| `pytest -q` (PostgreSQL 16, Redis 7; migrations up→down→up) | 73 passed, 0 failed (52 existing + 21 new) |
+| `ruff format --check`, `ruff check`, `mypy app` | pass (97 files) |
+| `npm run lint` / `tsc --noEmit` / `next build` | 0 errors (1 known warning) / pass / pass |
+| Browser check (Playwright, local API + web) | login, campaign live progress + settings edit while running, Instant leads source/key/snippets/enquiry results, Meta source form; no page errors (one expected 401 from the pre-login session probe) |
+| HTTP check at 21:04 IST (real clock) | enquiries queued for the next window, no-consent saved but not called, duplicate rejected, missing key 401, campaign dispatch refused outside legal hours |
+
+Not built (need decisions or partners):
+- prepaid credit wallet (OUT-12);
+- number KYC/DLT provisioning (OUT-13);
+- direct WhatsApp/Google Sheets connectors (use the signed webhooks with n8n/Pabbly).
+
+Live calls still need Retell credentials and approved caller IDs.
+
+
 Last updated: 27 Nov 2026 · branch `feature/unified-platform` **pushed to GitHub** (`Manima-group/Kokila-Ai-Voice-AGent`). Only executed results are recorded.
 
 ## Verification evidence (this checkpoint)

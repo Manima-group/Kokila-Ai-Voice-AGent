@@ -36,6 +36,10 @@ class CampaignIn(BaseModel):
     max_concurrency: int = Field(default=2, ge=1, le=100)
     max_attempts: int = Field(default=2, ge=1, le=5)
     retry_delay_minutes: int = Field(default=120, ge=15, le=10080)
+    max_calls_per_minute: int = Field(default=10, ge=1, le=600)
+    dedupe_days: int = Field(default=30, ge=0, le=365)
+    max_minutes: int | None = Field(default=None, ge=1, le=1_000_000)
+    auto_pause_after_failures: int = Field(default=5, ge=0, le=100)
     start_at: datetime | None = None
     end_at: datetime | None = None
     description: str | None = None
@@ -63,6 +67,37 @@ class CampaignIn(BaseModel):
         return self
 
 
+class CampaignUpdate(BaseModel):
+    """Live-editable settings. Purpose, agent and caller ID can only change while the campaign is a draft."""
+
+    name: str | None = Field(default=None, min_length=2, max_length=200)
+    description: str | None = None
+    purpose: str | None = Field(default=None, min_length=2, max_length=60)
+    agent_id: uuid.UUID | None = None
+    from_phone_number_id: uuid.UUID | None = None
+    window_start: str | None = Field(default=None, pattern=HM)
+    window_end: str | None = Field(default=None, pattern=HM)
+    days_of_week: list[int] | None = None
+    max_concurrency: int | None = Field(default=None, ge=1, le=100)
+    max_calls_per_minute: int | None = Field(default=None, ge=1, le=600)
+    max_attempts: int | None = Field(default=None, ge=1, le=5)
+    retry_delay_minutes: int | None = Field(default=None, ge=15, le=10080)
+    dedupe_days: int | None = Field(default=None, ge=0, le=365)
+    max_minutes: int | None = Field(default=None, ge=1, le=1_000_000)
+    auto_pause_after_failures: int | None = Field(default=None, ge=0, le=100)
+    end_at: datetime | None = None
+
+    @field_validator("days_of_week")
+    @classmethod
+    def _days(cls, v: list[int] | None) -> list[int] | None:
+        if v is not None and (not v or any(d not in range(7) for d in v)):
+            raise ValueError("days_of_week must contain 0-6")
+        return sorted(set(v)) if v is not None else None
+
+
+DRAFT_ONLY = {"purpose", "agent_id", "from_phone_number_id"}
+
+
 class CampaignOut(ORM):
     id: uuid.UUID
     name: str
@@ -77,6 +112,13 @@ class CampaignOut(ORM):
     max_concurrency: int
     max_attempts: int
     retry_delay_minutes: int
+    max_calls_per_minute: int
+    dedupe_days: int
+    max_minutes: int | None
+    auto_pause_after_failures: int
+    kind: str
+    pause_reason: str | None
+    description: str | None
     start_at: datetime | None
     end_at: datetime | None
     created_at: datetime
@@ -123,6 +165,31 @@ def create_campaign(body: CampaignIn, ctx: TenantContext = Depends(require("camp
 def get_campaign(campaign_id: uuid.UUID, ctx: TenantContext = Depends(require("campaigns:read")), db: Session = Depends(get_db)) -> dict:
     c = _owned_campaign(db, campaign_id, ctx)
     return {**CampaignOut.model_validate(c).model_dump(mode="json"), "stats": campaign_stats(db, c.id)}
+
+
+@router.patch("/{campaign_id}", response_model=CampaignOut)
+def update_campaign(campaign_id: uuid.UUID, body: CampaignUpdate, ctx: TenantContext = Depends(require("campaigns:write")), db: Session = Depends(get_db)):
+    """Edit settings, including while the campaign is running; the dispatcher picks changes up on its next tick."""
+    c = _owned_campaign(db, campaign_id, ctx)
+    if c.status in ("completed", "cancelled"):
+        raise AppError("Campaign is closed", code="invalid_state", status_code=409)
+    changes = body.model_dump(exclude_unset=True)
+    locked = sorted(k for k in changes if k in DRAFT_ONLY and c.status != "draft")
+    if locked:
+        raise AppError(f"Only editable while draft: {', '.join(locked)}", code="invalid_state", status_code=409)
+    if "agent_id" in changes:
+        get_owned(db, Agent, changes["agent_id"], ctx)
+    if "from_phone_number_id" in changes:
+        get_owned(db, PhoneNumber, changes["from_phone_number_id"], ctx)
+    if (changes.get("window_end") or c.window_end) <= (changes.get("window_start") or c.window_start):
+        raise AppError("window_end must be after window_start", code="validation_error", status_code=422)
+    for k, v in changes.items():
+        setattr(c, k, v)
+    if "purpose" in changes or "dedupe_days" in changes:
+        evaluate_contacts(db, c)
+    audit_ctx(db, ctx, "campaign.updated", "campaign", c.id, fields=sorted(changes))
+    db.commit()
+    return c
 
 
 @router.post("/{campaign_id}/contacts")
@@ -211,7 +278,7 @@ def pause(campaign_id: uuid.UUID, ctx: TenantContext = Depends(require("campaign
     c = _owned_campaign(db, campaign_id, ctx)
     if c.status != "running":
         raise AppError("Only running campaigns can be paused", code="invalid_state", status_code=409)
-    c.status = "paused"
+    c.status, c.pause_reason = "paused", "manual"
     audit_ctx(db, ctx, "campaign.paused", "campaign", c.id)
     db.commit()
     return c
@@ -222,7 +289,7 @@ def resume(campaign_id: uuid.UUID, ctx: TenantContext = Depends(require("campaig
     c = _owned_campaign(db, campaign_id, ctx)
     if c.status != "paused":
         raise AppError("Only paused campaigns can be resumed", code="invalid_state", status_code=409)
-    c.status = "running"
+    c.status, c.pause_reason, c.consecutive_failures = "running", None, 0
     evaluate_contacts(db, c)
     audit_ctx(db, ctx, "campaign.resumed", "campaign", c.id)
     db.commit()

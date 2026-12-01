@@ -10,12 +10,15 @@ from app.connect.models import ConnectorConnection
 from app.contacts.models import Contact, ContactConsent, Lead, LeadActivity, SuppressionEntry
 from app.db.base import Base
 from app.integrations.models import BackgroundJobFailure, IntegrationConnection, OutboxEvent, WebhookEvent
+from app.leadsources.models import LeadIntake, LeadSource
 from app.platform.models import PlanCapability, PlatformCapabilityControl, TenantCapabilityOverride
 from app.telephony.models import Call, CallEvent, CallRecording, PhoneNumber, ProviderAccount
 from app.tenants.models import PlatformSetting, RefreshToken, Tenant, TenantMembership, User
 
 __all__ = [
     "Base",
+    "LeadIntake",
+    "LeadSource",
     "Agent",
     "AgentTool",
     "AgentVersion",

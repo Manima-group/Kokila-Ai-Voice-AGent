@@ -25,6 +25,17 @@ class Campaign(IdMixin, TimestampMixin, TenantMixin, Base):
     start_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     end_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     description: Mapped[str | None] = mapped_column(Text)
+    # bulk: a list worked through once; instant: always-on queue fed by a lead source (speed-to-lead).
+    kind: Mapped[str] = mapped_column(String(20), default="bulk", server_default="bulk")
+    max_calls_per_minute: Mapped[int] = mapped_column(Integer, default=10, server_default="10")
+    # Never call the same number again within N days from any other campaign (0 disables).
+    dedupe_days: Mapped[int] = mapped_column(Integer, default=30, server_default="30")
+    # Talk-time cap (billable minutes) for this campaign; reaching it pauses the campaign.
+    max_minutes: Mapped[int | None] = mapped_column(Integer)
+    # Consecutive carrier/provider failures that auto-pause the campaign.
+    auto_pause_after_failures: Mapped[int] = mapped_column(Integer, default=5, server_default="5")
+    consecutive_failures: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    pause_reason: Mapped[str | None] = mapped_column(String(60))
 
 
 class CampaignContact(IdMixin, TimestampMixin, TenantMixin, Base):
@@ -38,6 +49,7 @@ class CampaignContact(IdMixin, TimestampMixin, TenantMixin, Base):
     attempts: Mapped[int] = mapped_column(Integer, default=0)
     next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
     last_outcome: Mapped[str | None] = mapped_column(String(40))
+    callbacks: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
 
 class CallAttempt(IdMixin, TimestampMixin, TenantMixin, Base):

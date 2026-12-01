@@ -23,6 +23,9 @@ const schema = z
     max_concurrency: z.coerce.number().int().min(1).max(100),
     max_attempts: z.coerce.number().int().min(1).max(5),
     retry_delay_minutes: z.coerce.number().int().min(15).max(10080),
+    max_calls_per_minute: z.coerce.number().int().min(1).max(600),
+    dedupe_days: z.coerce.number().int().min(0).max(365),
+    max_minutes: z.union([z.literal(""), z.coerce.number().int().min(1)]).optional(),
     description: z.string().optional(),
   })
   .refine((v) => v.window_end > v.window_start, { message: "End must be after start", path: ["window_end"] });
@@ -36,12 +39,12 @@ export default function NewCampaign() {
   const [error, setError] = useState<unknown>(null);
   const { register, handleSubmit, formState } = useForm<Form, unknown, Out>({
     resolver: zodResolver(schema),
-    defaultValues: { purpose: "sales", window_start: "10:00", window_end: "19:00", max_concurrency: 2, max_attempts: 2, retry_delay_minutes: 120 },
+    defaultValues: { purpose: "sales", window_start: "10:00", window_end: "19:00", max_concurrency: 2, max_attempts: 2, retry_delay_minutes: 120, max_calls_per_minute: 10, dedupe_days: 30, max_minutes: "" },
   });
   const submit = handleSubmit(async (v) => {
     setError(null);
     try {
-      const c = await api<{ id: string }>("/campaigns", { method: "POST", body: { ...v, timezone: "Asia/Kolkata", days_of_week: [0, 1, 2, 3, 4, 5] } });
+      const c = await api<{ id: string }>("/campaigns", { method: "POST", body: { ...v, max_minutes: v.max_minutes === "" || v.max_minutes === undefined ? null : v.max_minutes, timezone: "Asia/Kolkata", days_of_week: [0, 1, 2, 3, 4, 5] } });
       router.push(`/calling-agent/campaigns/${c.id}`);
     } catch (e) {
       setError(e);
@@ -70,6 +73,12 @@ export default function NewCampaign() {
           <Field label="Max attempts" error={e.max_attempts?.message}><input className="input" type="number" {...register("max_attempts")} /></Field>
           <Field label="Retry delay (min)" error={e.retry_delay_minutes?.message}><input className="input" type="number" {...register("retry_delay_minutes")} /></Field>
         </div>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <Field label="Max dials per minute" error={e.max_calls_per_minute?.message} hint="Pacing"><input className="input" type="number" {...register("max_calls_per_minute")} /></Field>
+          <Field label="Skip if reached in last (days)" error={e.dedupe_days?.message} hint="Never call twice; 0 = off"><input className="input" type="number" {...register("dedupe_days")} /></Field>
+          <Field label="Talk-time cap (min)" error={e.max_minutes?.message} hint="Optional; pauses when reached"><input className="input" type="number" {...register("max_minutes")} /></Field>
+        </div>
+        <p className="text-xs text-muted">Busy and no-answer calls are retried automatically. When a customer asks to be called later, Kokila calls back at the time they asked for.</p>
         <Field label="Description"><textarea className="input" rows={2} {...register("description")} /></Field>
         <button className="btn-primary" disabled={formState.isSubmitting}>Create draft</button>
       </form>

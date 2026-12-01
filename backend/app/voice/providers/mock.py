@@ -29,7 +29,7 @@ class MockVoiceProvider(VoiceProvider):
             "transfer",
         }
     )
-    supported_languages = frozenset({"en", "hi", "kn", "te"})  # mock only; NOT evidence of real speech support
+    supported_languages = frozenset({"en", "hi", "te", "ta", "kn", "ml", "mr"})  # mock only; NOT evidence of real speech support
 
     def __init__(self, secret: str, fail_outbound: bool = False):
         self._secret = secret

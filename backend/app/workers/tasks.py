@@ -22,6 +22,19 @@ def dispatch_campaigns() -> dict:
         return dispatch_all(db)
 
 
+@celery_app.task(name="kokila.dispatch_campaign_now")
+def dispatch_campaign_now(campaign_id: str) -> dict:
+    """Instant-lead fast path: dial a single campaign immediately (same gates as the scheduler)."""
+    import uuid
+
+    from app.campaigns.models import Campaign
+    from app.campaigns.service import dispatch_campaign
+
+    with SessionLocal() as db:
+        campaign = db.get(Campaign, uuid.UUID(campaign_id))
+        return dispatch_campaign(db, campaign) if campaign else {"reason": "not_found"}
+
+
 @celery_app.task(name="kokila.process_outbox")
 def process_outbox() -> dict:
     with SessionLocal() as db:

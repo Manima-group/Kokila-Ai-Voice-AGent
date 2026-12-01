@@ -30,6 +30,9 @@ class Settings(BaseSettings):
     voice_provider: Literal["mock", "retell"] = "mock"
     retell_api_key: str = ""
     mock_webhook_secret: str = "mock-webhook-secret-dev"
+    # Meta Lead Ads: Graph API version used to fetch lead details (per lead source page token)
+    meta_graph_version: str = "v23.0"
+    rate_limit_intake_per_minute: int = 120
 
     # Business Assistant LLM (explicit provider + model; no silent fallback)
     llm_provider: Literal["none", "openai", "anthropic"] = "none"

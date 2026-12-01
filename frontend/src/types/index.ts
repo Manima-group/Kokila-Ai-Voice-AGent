@@ -67,6 +67,61 @@ export type Campaign = {
   max_concurrency: number;
   max_attempts: number;
   retry_delay_minutes: number;
+  max_calls_per_minute: number;
+  dedupe_days: number;
+  max_minutes: number | null;
+  auto_pause_after_failures: number;
+  kind: "bulk" | "instant";
+  pause_reason: string | null;
+  description: string | null;
+  created_at: string;
+};
+
+export type CampaignProgress = {
+  total: number;
+  called: number;
+  remaining: number;
+  in_progress: number;
+  buckets: { interested: number; call_back: number; not_interested: number; no_answer_retrying: number };
+  avg_call_seconds: number;
+  calls_last_minute: number;
+  eta_minutes: number;
+  minutes_used: number;
+  pause_reason: string | null;
+};
+
+export type LeadSource = {
+  id: string;
+  name: string;
+  kind: "api" | "website_form" | "google_sheets" | "webhook" | "meta_lead_ads";
+  status: "active" | "disabled";
+  key_prefix: string;
+  purpose: string;
+  consent_text: string;
+  instant_call: boolean;
+  campaign_id: string | null;
+  campaign_status?: string | null;
+  campaign_pause_reason?: string | null;
+  last_received_at: string | null;
+  created_at: string;
+  intake_url: string;
+  intake_key?: string;
+  meta?: { webhook_url: string; verify_token: string; page_id: string | null; form_ids: string[]; app_secret_set: boolean; page_access_token_set: boolean };
+};
+
+export type LeadIntake = {
+  id: string;
+  external_id: string | null;
+  phone_e164: string | null;
+  name: string | null;
+  status: string;
+  reason: string | null;
+  consent_given: boolean;
+  contact_id: string | null;
+  lead_id: string | null;
+  call_status: string | null;
+  call_attempts: number;
+  last_outcome: string | null;
   created_at: string;
 };
 
