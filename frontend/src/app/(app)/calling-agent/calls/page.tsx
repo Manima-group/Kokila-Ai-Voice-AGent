@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { useState } from "react";
 
-import { Badge, Empty, ErrorBox, Loading, PageHeader, Pager, Table } from "@/components/ui";
+import { Badge, Empty, ErrorBox, Loading, PageHeader, Pager, Stat, Table } from "@/components/ui";
 import { useApi } from "@/hooks/useApi";
-import { fmtDate } from "@/lib/api";
+import { download, fmtDate, fmtINR } from "@/lib/api";
 import type { Call, Page } from "@/types";
 
 export default function Calls() {
@@ -14,9 +14,29 @@ export default function Calls() {
   const [direction, setDirection] = useState("");
   const qs = new URLSearchParams({ limit: "25", offset: String(offset), ...(status && { status }), ...(direction && { direction }) });
   const q = useApi<Page<Call>>(`/calls?${qs}`, { refetchInterval: 15000 });
+  const sum = useApi<{ calls: number; qualified_people: number; credits_used_minor: number }>("/insights/conversations");
+  const [error, setError] = useState<unknown>(null);
+  const exportCsv = async () => {
+    setError(null);
+    try {
+      await download("/insights/conversations.csv?days=365", "kokila-conversations.csv");
+    } catch (e) {
+      setError(e);
+    }
+  };
   return (
     <div>
-      <PageHeader title="Call history" subtitle="Live and mock calls with outcomes. Mock calls are labelled and never billed." />
+      <PageHeader title="Conversations" subtitle="Every call your AI employees handled. Test (mock) calls are labelled and never billed."
+        actions={<><button className="btn-secondary" onClick={() => { q.refetch(); sum.refetch(); }} aria-label="Refresh">↻</button><button className="btn-secondary" onClick={exportCsv}>Export CSV</button></>} />
+      <p className="-mt-2 mb-4 text-sm text-muted">Recordings and transcripts are kept according to your retention settings (Settings → Data retention).</p>
+      <ErrorBox error={error} />
+      {sum.data && (
+        <div className="mb-4 grid gap-4 sm:grid-cols-3">
+          <Stat label="Calls" value={sum.data.calls} hint="All time" />
+          <Stat label="Qualified people" value={sum.data.qualified_people} hint="Interested or booked" />
+          <Stat label="Credits used" value={fmtINR(sum.data.credits_used_minor)} hint="Prepaid talk time, all time" />
+        </div>
+      )}
       <div className="mb-4 flex flex-wrap gap-2">
         <select className="input w-44" value={status} onChange={(e) => { setStatus(e.target.value); setOffset(0); }} aria-label="Status">
           <option value="">All statuses</option>{["completed", "failed", "in_progress", "provider_accepted", "cancelled"].map((s) => <option key={s}>{s}</option>)}

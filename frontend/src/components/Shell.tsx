@@ -5,13 +5,14 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { Icon, type IconName } from "@/components/icons";
+import { CreditsCard, LivePill } from "@/components/LiveActivity";
 import { Loading } from "@/components/ui";
 import { useApi } from "@/hooks/useApi";
 import { fmtDate } from "@/lib/api";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 
-type NavItem = { href: string; label: string; icon: IconName; perm?: string; cap?: string; exact?: boolean };
+type NavItem = { href: string; label: string; icon: IconName; perm?: string; cap?: string; exact?: boolean; section?: string };
 
 const PLATFORM_NAV: NavItem[] = [
   { href: "/overview", label: "Overview", icon: "home" },
@@ -24,18 +25,22 @@ const PLATFORM_NAV: NavItem[] = [
 ];
 
 const CALLING_NAV: NavItem[] = [
-  { href: "/calling-agent", label: "Overview", icon: "home", exact: true, perm: "analytics:read" },
-  { href: "/calling-agent/agents", label: "AI Agent Builder", icon: "bot", perm: "agents:read" },
-  { href: "/calling-agent/voice-test", label: "Voice testing", icon: "mic", perm: "agents:test" },
-  { href: "/calling-agent/phone-numbers", label: "Phone numbers", icon: "phone", perm: "phone_numbers:read" },
-  { href: "/calling-agent/calls", label: "Call history", icon: "list", perm: "calls:read" },
-  { href: "/calling-agent/campaigns", label: "Outbound campaigns", icon: "megaphone", perm: "campaigns:read", cap: "voice.outbound" },
-  { href: "/calling-agent/instant-leads", label: "Instant leads", icon: "inbox", perm: "campaigns:read", cap: "voice.outbound" },
-  { href: "/calling-agent/contacts", label: "Contacts", icon: "users", perm: "contacts:read" },
-  { href: "/calling-agent/leads", label: "Leads", icon: "target", perm: "leads:read" },
-  { href: "/calling-agent/appointments", label: "Appointments", icon: "calendar", perm: "appointments:read" },
-  { href: "/calling-agent/analytics", label: "Analytics", icon: "chart", perm: "analytics:read" },
-  { href: "/calling-agent/automations", label: "Automations", icon: "bolt", perm: "integrations:read" },
+  { href: "/calling-agent", label: "Home", icon: "home", exact: true, perm: "analytics:read" },
+  { href: "/calling-agent/agents", label: "Your team", icon: "bot", perm: "agents:read", section: "AI employees" },
+  { href: "/calling-agent/voice-test", label: "Voice testing", icon: "mic", perm: "agents:test", section: "AI employees" },
+  { href: "/calling-agent/leads", label: "Leads", icon: "target", perm: "leads:read", section: "Results" },
+  { href: "/calling-agent/calls", label: "Conversations", icon: "chat", perm: "calls:read", section: "Results" },
+  { href: "/calling-agent/analytics", label: "Performance", icon: "chart", perm: "analytics:read", section: "Results" },
+  { href: "/calling-agent/appointments", label: "Appointments", icon: "calendar", perm: "appointments:read", section: "Results" },
+  { href: "/calling-agent/campaigns", label: "Campaigns", icon: "megaphone", perm: "campaigns:read", cap: "voice.outbound", section: "Calling" },
+  { href: "/calling-agent/instant-leads", label: "Instant leads", icon: "bolt", perm: "campaigns:read", cap: "voice.outbound", section: "Calling" },
+  { href: "/calling-agent/incoming", label: "Incoming calls", icon: "phone", perm: "calls:read", section: "Calling" },
+  { href: "/calling-agent/contacts", label: "Contacts & do-not-call", icon: "users", perm: "contacts:read", section: "Workspace" },
+  { href: "/calling-agent/phone-numbers", label: "Numbers & channels", icon: "list", perm: "phone_numbers:read", section: "Workspace" },
+  { href: "/billing", label: "Credits & billing", icon: "card", perm: "billing:read", section: "Workspace" },
+  { href: "/calling-agent/automations", label: "Automations", icon: "puzzle", perm: "integrations:read", section: "Workspace" },
+  { href: "/calling-agent/developers", label: "Developers", icon: "code", perm: "integrations:read", section: "Workspace" },
+  { href: "/calling-agent/settings", label: "Calling settings", icon: "gear", section: "Workspace" },
 ];
 
 const ASSISTANT_NAV: NavItem[] = [
@@ -87,13 +92,19 @@ export default function Shell({ children }: { children: React.ReactNode }) {
               <ProductSwitcher current={prod} />
             </div>
           )}
-          {items.map((n) => (
-            <Link key={n.href} href={n.href} onClick={() => setOpen(false)}
+          {items.map((n, i) => (
+            <div key={n.href}>
+            {n.section && n.section !== items[i - 1]?.section && (
+              <div className="px-3 pb-1 pt-4 text-[11px] font-semibold uppercase tracking-wider text-muted">{n.section}</div>
+            )}
+            <Link href={n.href} onClick={() => setOpen(false)}
               className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm ${active(n) ? "bg-brand-50 font-medium text-brand-700" : "text-ink hover:bg-panel"}`}>
               <Icon name={n.icon} className={active(n) ? "text-brand-600" : "text-muted"} />
               {n.label}
             </Link>
+            </div>
           ))}
+          {prod === "calling-agent" && can("billing:read") && <CreditsCard />}
           {!prod && can("audit:read") && (
             <Link href="/audit" className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm ${path.startsWith("/audit") ? "bg-brand-50 font-medium text-brand-700" : "hover:bg-panel"}`}>
               <Icon name="shield" className="text-muted" /> Audit log
@@ -120,6 +131,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
             ) : membership ? (
               <span className="hidden rounded-lg border border-line px-3 py-2 font-medium sm:inline">{membership.tenant_name}</span>
             ) : null}
+            {membership && prod === "calling-agent" && can("calls:read") && <LivePill />}
             {membership && <Notifications />}
             <ProfileMenu name={me.full_name} email={me.email} role={membership?.role} onSignOut={async () => { await logout(); router.replace("/login"); }} />
           </div>

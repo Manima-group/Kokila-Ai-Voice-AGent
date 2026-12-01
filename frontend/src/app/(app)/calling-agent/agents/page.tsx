@@ -13,13 +13,14 @@ export default function AgentsPage() {
   const q = useApi<Agent[]>("/agents");
   return (
     <div>
-      <PageHeader title="Voice agents" subtitle="Each agent has versioned configuration; publishing syncs it to the voice provider."
+      <PageHeader title="Your team" subtitle="Your AI employees. Each has one main job and versioned configuration; publishing syncs it to the voice provider."
         actions={can("agents:write") && <Link className="btn-primary" href="/calling-agent/agents/new">New agent</Link>} />
       {q.isLoading ? <Loading /> : q.error ? <ErrorBox error={q.error} /> : q.data?.length ? (
-        <Table head={["Name", "Template", "Status", "Version", "Provider sync", "Created"]}>
+        <Table head={["Name", "Main job", "Template", "Status", "Version", "Provider sync", "Created"]}>
           {q.data.map((a) => (
             <tr key={a.id} className="hover:bg-panel">
               <td className="td"><Link className="font-medium text-brand-700 hover:underline" href={`/calling-agent/agents/${a.id}`}>{a.name}</Link></td>
+              <td className="td"><Badge>{a.channel}</Badge>{a.voice_tier === "premium" && <span className="ml-1 text-xs text-muted">premium voice</span>}</td>
               <td className="td">{a.template.replace(/_/g, " ")}</td>
               <td className="td"><Badge>{a.status}</Badge></td>
               <td className="td">v{a.latest_version}</td>

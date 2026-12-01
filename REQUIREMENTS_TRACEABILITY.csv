@@ -60,5 +60,17 @@ OUT-08,Outpero parity,Remembers returning callers,caller_memory,"test_returning_
 OUT-09,Outpero parity,Post-call outcomes to CRM/Sheets/WhatsApp via signed webhooks,call.ended/call.analyzed payload,test_analysed_call_webhook_payload_carries_summary_and_fields,implemented_tested,"Direct WhatsApp/Sheets connectors not built; use n8n/Pabbly"
 OUT-10,Outpero parity,7 Indian languages,LANGUAGES + RETELL_LANGS,test_languages_and_templates,partial,"Retell docs list hi/ta/kn/mr/en; te/ml unsupported by Retell"
 OUT-11,Outpero parity,Industry agent templates,agents/templates.py,test_languages_and_templates,implemented_tested,
-OUT-12,Outpero parity,Prepaid credits / per-minute talk-time billing,,,not_started,Plan + included minutes model kept; credit wallet is a separate decision
+OUT-12,Outpero parity,Prepaid credits / per-minute talk-time billing,credits/*,tests/test_credits.py,mock_verified,Razorpay live keys pending; in-call cap at zero balance not enforced with Retell (charged after the call)
 OUT-13,Outpero parity,Digital KYC + DLT number provisioning in 5 minutes,,,not_started,Needs a telecom/SIP partner API
+OUT-14,Outpero app (Dec 2026),Describe the job in plain language -> drafted agent (language / natural spoken / channel),agents/drafting.py + Home composer,"test_draft_without_llm_uses_nearest_template, test_draft_with_llm_is_validated",implemented_tested,LLM drafting needs LLM_PROVIDER/LLM_MODEL; otherwise template match (labelled)
+OUT-15,Outpero app,Agent main job (instant/bulk/inbound) + voice tier,agents (channel / voice_tier),test_agent_channel_and_natural_speech,implemented_tested,
+OUT-16,Outpero app,Performance: connect rate / conversion / success rate / funnel / channels / busiest hours / filters,insights/performance,test_performance_metrics_funnel_channels_hours,implemented_tested,
+OUT-17,Outpero app,Live calling activity pill,insights/live + LivePill,test_live_activity,implemented_tested,
+OUT-18,Outpero app,Leads & results: counters / pipeline / list / cards / priority / filters / CSV,insights/leads + leads.csv,test_leads_summary_filters_and_export,implemented_tested,
+OUT-19,Outpero app,Conversations: counters + CSV export (masked for viewers),insights/conversations(.csv),test_conversations_summary_and_export_masking,implemented_tested,
+OUT-20,Outpero app,Incoming calls: setup checklist / numbers / missed callers / call-backs answered by the calling agent,workspace/inbound + webhooks,test_inbound_overview_missed_and_callback_routing,implemented_tested,
+OUT-21,Outpero app,Smart follow-ups toggle + remembered callers + forget,workspace/calling-settings + remembered-callers,test_smart_followups_toggle_and_forget_caller,implemented_tested,
+OUT-22,Outpero app,Developers: API keys / public API (me / agents / calls with dry_run + idempotency) / activity log,developers/*,"test_api_keys_auth_scopes_and_activity, test_public_call_dry_run_consent_idempotency_and_status",implemented_tested,
+OUT-23,Outpero app,Getting-started checklist,workspace/getting-started,test_getting_started_checklist,implemented_tested,
+OUT-24,Outpero app,Phone number rental from credits (Rs 649/month),charge_number_rentals,test_number_rental_charges_and_overdue,implemented_tested,Number purchase marketplace still needs a telecom partner (OUT-13)
+OUT-25,Outpero app,Email alerts (daily results / campaign finished / instant email alerts) + dark mode,,,not_started,Needs SMTP/email provider; in-app notifications exist

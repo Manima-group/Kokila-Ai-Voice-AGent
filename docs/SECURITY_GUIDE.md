@@ -29,6 +29,25 @@
 | Voice | Microphone muted by default; mute stops capture and discards interim text; wake phrase only in a foreground tab |
 | Reports | CSV export guards against spreadsheet formula injection |
 
+## Outbound-platform controls (1 Dec 2026)
+* **API keys:**
+  * format `kk_live_…`, stored as SHA-256 only, shown once;
+  * scoped (`calls:write`, `calls:read`, `leads:write`, `leads:read`), revocable, rate-limited per key;
+  * a revoked or unknown key returns 401 and is not attributed to any tenant.
+* **API activity log:** stores method, path, status, latency, error code, idempotency key and the id of the created resource only. Request and response bodies are never stored.
+* **Public `POST /calls`:**
+  * enforces capability, plan or credits, caller-ID readiness, recorded consent for the purpose, do-not-call/suppression and 09:00–21:00 IST;
+  * `dry_run` runs every check, then rolls back.
+* **Credits:**
+  * append-only ledger with a unique `(tenant, reference)`, so call charges and top-ups are idempotent;
+  * top-ups are credited only from the Razorpay webhook after the signature and amount are verified.
+* **CSV exports:**
+  * cells starting with `= + - @` are neutralised (spreadsheet formula injection);
+  * phone numbers are masked for roles without `calls:transcript`.
+* **Smart follow-ups:**
+  * tenants can switch caller memory off;
+  * "forget" stops agents using earlier conversations for a contact, while call records follow retention policy.
+
 ## Known gaps (tracked)
 - PostgreSQL RLS not enabled (see ARCHITECTURE.md); isolation is application-level and covered by tests.
 - No MFA / SSO yet; no password-reset email flow (admins re-invite).

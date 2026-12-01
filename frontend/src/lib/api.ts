@@ -74,6 +74,26 @@ export async function api<T = unknown>(path: string, opts: Options = {}): Promis
   return data as T;
 }
 
+/** Download a file (e.g. CSV export) with the current session's credentials. */
+export async function download(path: string, filename: string): Promise<void> {
+  const headers: Record<string, string> = {};
+  if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
+  const tenant = getTenantId();
+  if (tenant) headers["X-Tenant-ID"] = tenant;
+  let res = await fetch(`/api/v1${path}`, { headers, credentials: "same-origin" });
+  if (res.status === 401 && (await refreshSession())) {
+    headers.Authorization = `Bearer ${accessToken}`;
+    res = await fetch(`/api/v1${path}`, { headers, credentials: "same-origin" });
+  }
+  if (!res.ok) throw new ApiError(res.status, "download_failed", `Download failed (${res.status})`);
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 export const fmtDate = (v?: string | null) => (v ? new Date(v).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) : "—");
 export const fmtINR = (minor?: number | null) =>
   minor == null ? "—" : (minor / 100).toLocaleString("en-IN", { style: "currency", currency: "INR" });

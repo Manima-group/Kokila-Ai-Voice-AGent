@@ -1,5 +1,32 @@
 # Implementation Progress
 
+## Checkpoint — 1 Dec 2026 (night) · Outpero app parity (branch `feature/outpero-parity`)
+Reference: the user's screenshots of app.outpero.com and the docs overview. The docs site renders client-side, so its full text could not be fetched.
+
+Built on the existing modular monolith, with no architecture change:
+- credit wallet;
+- describe-a-job drafting;
+- performance, leads, conversations and the live pill;
+- incoming calls with call-back routing;
+- smart follow-ups and remembered callers;
+- developer API and keys;
+- getting started;
+- agent channel and voice tier.
+
+| Check | Result |
+|---|---|
+| `pytest -q` (PostgreSQL 16, Redis 7; migrations up→down→up) | 99 passed, 0 failed (73 existing + 26 new) |
+| `ruff format --check`, `ruff check`, `mypy app` | pass (109 files) |
+| `npm run lint` / `tsc --noEmit` / `next build` | 0 errors (1 known warning) / pass / pass |
+| Browser check (Playwright, local API + web, seeded 62 non-mock calls) | Home composer → drafted agent (Telugu) → created; Performance, Leads pipeline, Conversations, Credits & billing, Developers, Incoming calls, Calling settings, live pill; no page errors |
+| HTTP check | public API: `/me` 200, `dry_run` reports a missing consent, a real call without consent returns 409 |
+
+Not built (blocked or a decision needed):
+- **OUT-13:** number purchase or KYC marketplace (needs a telecom partner).
+- **OUT-25:** email alerts (need an email provider) and dark mode.
+- **In-call balance cap:** not enforced with Retell; calls are charged after they end.
+
+
 ## Checkpoint — 1 Dec 2026 · outbound calling (branch `feature/outbound-calling`)
 Reference: outpero.com feature set. Built and verified (mock voice provider):
 - Instant leads: lead sources, intake API, Meta Lead Ads webhook, instant call queue.

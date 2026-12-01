@@ -34,5 +34,15 @@ Plan packages (API): `PUT /api/v1/admin/plans/{code}/capabilities` with the full
 
 Enforcement is server-side: a locked product's pages show a locked state and its APIs return `403 capability_disabled` even if a user types the URL or calls the API directly.
 
+## Credits (pay-as-you-go)
+* **Rates:** `GET/PUT /api/v1/admin/credit-rates`. The fields are:
+  * `standard_per_min_minor`, `premium_per_min_minor`, `block_seconds`;
+  * `number_monthly_minor`, `min_balance_to_dial_minor`, `min_topup_minor`, `low_balance_minor`.
+
+  Defaults: Rs 5/min, Rs 6.80/min, 30-second blocks, Rs 649/number/month, Rs 5 minimum balance to dial, Rs 100 minimum top-up.
+* **Grant or adjust:** `POST /api/v1/admin/tenants/{id}/credits {"amount_minor": 5000, "reason": "Welcome credits"}`. A negative amount is an adjustment. Every change is audited and appears on the tenant's statement.
+* **Prepaid mode:** a tenant switches to `prepaid` in Credits & billing. They still need an active plan, which carries capabilities and concurrency.
+* **Charging and blocking:** calls are charged after they end, so a long call can take the balance slightly negative. New calls are then blocked until the tenant tops up.
+
 ## Support boundaries
 Super Admin views do not expose tenant transcripts, personal assistant data or credentials. Viewing a tenant's detail is itself audited.

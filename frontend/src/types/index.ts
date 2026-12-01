@@ -14,6 +14,8 @@ export type Agent = {
   latest_version: number;
   sync_status: string;
   sync_error: string | null;
+  channel: "instant" | "bulk" | "inbound";
+  voice_tier: "standard" | "premium";
   created_at: string;
 };
 
@@ -28,6 +30,7 @@ export type AgentConfig = {
   escalation: { transfer_number: string | null; notify_emails: string[] };
   outcome_fields: string[];
   max_call_seconds: number;
+  natural_spoken?: boolean;
 };
 
 export type Contact = { id: string; phone_e164: string; name: string | null; email: string | null; language: string | null; tags: string[]; source: string; created_at: string };
