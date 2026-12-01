@@ -50,6 +50,7 @@ class CampaignContact(IdMixin, TimestampMixin, TenantMixin, Base):
     next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
     last_outcome: Mapped[str | None] = mapped_column(String(40))
     callbacks: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    variables: Mapped[dict] = mapped_column(JSONB, default=dict, server_default="{}")  # per-call dynamic variables (API calls)
 
 
 class CallAttempt(IdMixin, TimestampMixin, TenantMixin, Base):

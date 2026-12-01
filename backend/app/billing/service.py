@@ -88,10 +88,13 @@ def require_feature(db: Session, tenant_id: uuid.UUID, feature: str) -> Entitlem
 
 def check_call_allowed(db: Session, tenant_id: uuid.UUID) -> Entitlement:
     """Gate before any call is placed: subscription, minutes, concurrency."""
+    from app.credits.service import is_prepaid, require_balance_to_dial
     from app.telephony.models import Call
 
     ent = require_active(db, tenant_id)
-    if ent.minutes_remaining <= 0 and ent.plan.overage_per_minute_minor is None:  # type: ignore[attr-defined]
+    if is_prepaid(db, tenant_id):
+        require_balance_to_dial(db, tenant_id)  # prepaid: talk time comes from the credit wallet, not plan minutes
+    elif ent.minutes_remaining <= 0 and ent.plan.overage_per_minute_minor is None:  # type: ignore[attr-defined]
         raise PaymentRequired("Included minutes exhausted for this billing period", code="minutes_exhausted")
     live = db.scalar(select(func.count()).select_from(Call).where(Call.tenant_id == tenant_id, Call.status.in_(LIVE_CALL_STATUSES))) or 0
     if live >= ent.plan.max_concurrent_calls:  # type: ignore[attr-defined]

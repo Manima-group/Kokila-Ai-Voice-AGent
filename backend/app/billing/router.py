@@ -220,7 +220,31 @@ def activate_from_payment(db: Session, tx: PaymentTransaction, payment_id: str, 
     plan = db.get(Plan, tx.plan_id) if tx.plan_id else None
     now = datetime.now(UTC)
     tx.status, tx.razorpay_payment_id, tx.captured_at = "captured", payment_id, now
-    if plan:
+    if tx.purpose == "credits":
+        from app.credits.service import apply_entry
+
+        credits = int(tx.meta.get("credits_minor", 0))
+        apply_entry(db, tx.tenant_id, "topup", credits, f"payment:{tx.id}", f"Credits top-up (Razorpay {payment_id})", meta={"payment_id": payment_id})
+        sub_total, tax = int(tx.meta.get("subtotal", credits)), int(tx.meta.get("tax", tx.amount_minor - credits))
+        db.add(
+            Invoice(
+                tenant_id=tx.tenant_id,
+                number=f"KOK-{now:%Y%m}-{tx.id.hex[:8].upper()}",
+                payment_id=tx.id,
+                period_start=now,
+                period_end=now,
+                subtotal_minor=sub_total,
+                tax_minor=tax,
+                total_minor=tx.amount_minor,
+                currency=tx.currency,
+                status="paid",
+                line_items=[
+                    {"description": f"Kokila call credits ({credits / 100:.2f})", "amount_minor": sub_total},
+                    {"description": f"GST {get_settings().gst_rate_percent}%", "amount_minor": tax},
+                ],
+            )
+        )
+    elif plan:
         for old in db.scalars(select(Subscription).where(Subscription.tenant_id == tx.tenant_id, Subscription.is_current.is_(True))):
             old.is_current = False
             if old.status in ("trialing", "active"):

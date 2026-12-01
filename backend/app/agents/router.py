@@ -59,6 +59,7 @@ class AgentConfig(BaseModel):
     escalation: Escalation = Field(default_factory=Escalation)
     outcome_fields: list[str] = Field(default_factory=list, max_length=20)
     max_call_seconds: int = Field(default=600, ge=60, le=1800)
+    natural_spoken: bool = True
 
     @field_validator("languages")
     @classmethod
@@ -82,6 +83,29 @@ class AgentCreate(BaseModel):
     description: str | None = None
     template: str
     config: AgentConfig | None = None
+    channel: str = Field(default="bulk", pattern="^(instant|bulk|inbound)$")
+    voice_tier: str = Field(default="standard", pattern="^(standard|premium)$")
+
+
+class AgentPatch(BaseModel):
+    name: str | None = Field(default=None, min_length=2, max_length=120)
+    description: str | None = None
+    channel: str | None = Field(default=None, pattern="^(instant|bulk|inbound)$")
+    voice_tier: str | None = Field(default=None, pattern="^(standard|premium)$")
+
+
+class DraftIn(BaseModel):
+    description: str = Field(min_length=10, max_length=2000)
+    channel: str = Field(default="instant", pattern="^(instant|bulk|inbound)$")
+    language: str = "en"
+    natural_spoken: bool = True
+
+    @field_validator("language")
+    @classmethod
+    def _lang(cls, v: str) -> str:
+        if v not in LANGUAGES:
+            raise ValueError(f"Unsupported language. Allowed: {list(LANGUAGES)}")
+        return v
 
 
 class AgentOut(ORM):
@@ -96,6 +120,8 @@ class AgentOut(ORM):
     latest_version: int
     sync_status: str
     sync_error: str | None
+    channel: str
+    voice_tier: str
     created_at: datetime
 
 
@@ -153,6 +179,8 @@ def create_agent(body: AgentCreate, ctx: TenantContext = Depends(require("agents
         name=body.name,
         description=body.description,
         template=body.template,
+        channel=body.channel,
+        voice_tier=body.voice_tier,
         provider=get_settings().voice_provider,
         latest_version=1,
     )
@@ -160,6 +188,28 @@ def create_agent(body: AgentCreate, ctx: TenantContext = Depends(require("agents
     db.flush()
     db.add(AgentVersion(tenant_id=ctx.tenant_id, agent_id=agent.id, version=1, config=config.model_dump(), created_by=ctx.user.id))
     audit_ctx(db, ctx, "agent.created", "agent", agent.id)
+    db.commit()
+    return agent
+
+
+@router.post("/draft")
+def draft(body: DraftIn, ctx: TenantContext = Depends(require("agents:write"))) -> dict:
+    """Turn a plain-language job description into an editable agent draft (nothing is saved)."""
+    from app.agents.drafting import draft_agent
+
+    return draft_agent(body.description, body.channel, body.language, ctx.tenant.name, body.natural_spoken)
+
+
+@router.patch("/{agent_id}", response_model=AgentOut)
+def patch_agent(agent_id: uuid.UUID, body: AgentPatch, ctx: TenantContext = Depends(require("agents:write")), db: Session = Depends(get_db)):
+    agent = get_owned(db, Agent, agent_id, ctx)
+    changes = body.model_dump(exclude_unset=True)
+    if "name" in changes and changes["name"] != agent.name:
+        if db.scalar(select(Agent.id).where(Agent.tenant_id == ctx.tenant_id, Agent.name == changes["name"], Agent.id != agent.id)):
+            raise Conflict("An agent with this name already exists")
+    for k, v in changes.items():
+        setattr(agent, k, v)
+    audit_ctx(db, ctx, "agent.updated", "agent", agent.id, fields=sorted(changes))
     db.commit()
     return agent
 

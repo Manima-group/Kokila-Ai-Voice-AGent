@@ -35,6 +35,14 @@ def dispatch_campaign_now(campaign_id: str) -> dict:
         return dispatch_campaign(db, campaign) if campaign else {"reason": "not_found"}
 
 
+@celery_app.task(name="kokila.charge_number_rentals")
+def charge_number_rentals() -> dict:
+    from app.credits.service import charge_number_rentals as _charge
+
+    with SessionLocal() as db:
+        return _charge(db)
+
+
 @celery_app.task(name="kokila.process_outbox")
 def process_outbox() -> dict:
     with SessionLocal() as db:

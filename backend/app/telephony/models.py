@@ -31,6 +31,10 @@ class PhoneNumber(IdMixin, TimestampMixin, TenantMixin, Base):
     inbound_agent_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("agents.id", ondelete="SET NULL"))
     outbound_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
     status: Mapped[str] = mapped_column(String(20), default="active")
+    # Prepaid tenants: monthly number rental charged from credits; overdue numbers stop placing/answering calls.
+    monthly_fee_minor: Mapped[int | None] = mapped_column(Integer)
+    paid_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    rental_status: Mapped[str] = mapped_column(String(20), default="ok", server_default="ok")  # ok | overdue
 
 
 class Call(IdMixin, TimestampMixin, TenantMixin, Base):

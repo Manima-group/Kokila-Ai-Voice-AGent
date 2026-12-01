@@ -49,7 +49,9 @@ class ServiceUnavailable(AppError):
 def install_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(AppError)
     async def _app_error(_: Request, exc: AppError) -> JSONResponse:
-        return JSONResponse(status_code=exc.status_code, content={"error": {"code": exc.code, "message": exc.message}})
+        return JSONResponse(
+            status_code=exc.status_code, content={"error": {"code": exc.code, "message": exc.message}}, headers={"x-kokila-error-code": exc.code}
+        )
 
     @app.exception_handler(RequestValidationError)
     async def _validation(_: Request, exc: RequestValidationError) -> JSONResponse:
