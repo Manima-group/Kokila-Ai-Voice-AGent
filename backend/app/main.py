@@ -22,7 +22,13 @@ from app.core.config import get_settings
 from app.core.errors import install_error_handlers
 from app.core.logging import configure_logging
 from app.core.ratelimit import get_redis
+from app.credits.router import admin_router as credits_admin_router
+from app.credits.router import router as credits_router
 from app.db.session import engine
+from app.developers.router import ApiActivityMiddleware
+from app.developers.router import public as public_api_router
+from app.developers.router import router as developers_router
+from app.insights.router import router as insights_router
 from app.integrations.router import router as integrations_router
 from app.leads.router import router as leads_router
 from app.leadsources.router import intake_router, meta_router
@@ -30,6 +36,7 @@ from app.leadsources.router import router as lead_sources_router
 from app.platform.router import router as platform_router
 from app.telephony.router import router as telephony_router
 from app.tenants.router import router as tenants_router
+from app.workspace.router import router as workspace_router
 
 settings = get_settings()
 configure_logging()
@@ -42,6 +49,7 @@ app = FastAPI(
     redoc_url=None,
 )
 install_error_handlers(app)
+app.add_middleware(ApiActivityMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
@@ -78,7 +86,13 @@ for r in (
     appointments_router,
     integrations_router,
     analytics_router,
+    insights_router,
+    workspace_router,
+    developers_router,
+    public_api_router,
     billing_router,
+    credits_router,
+    credits_admin_router,
     audit_router,
     admin_router,
     billing_webhook_router,

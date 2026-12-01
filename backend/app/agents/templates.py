@@ -163,6 +163,16 @@ TEMPLATES: dict[str, dict] = {
         "tools": ["capture_lead", "check_availability", "book_appointment", "request_human_transfer", "record_opt_out"],
         "outcome_fields": ["goal", "batch_preference", "mode"],
     },
+    "interiors_construction": {
+        "label": "Interiors & Construction",
+        "greeting": "Hello! I'm calling from {company} about your home interiors enquiry. Is this a good time?",
+        "instructions": (
+            "Understand the property type and size, rooms or work needed (modular kitchen, wardrobes, full home, renovation), "
+            "budget range, possession date and city area. Offer a free design consultation or site measurement visit."
+        ),
+        "tools": ["capture_lead", "check_availability", "book_appointment", "request_human_transfer", "record_opt_out"],
+        "outcome_fields": ["property_type", "scope", "budget", "possession_date"],
+    },
     "sales_followup": {
         "label": "Sales Follow-up",
         "greeting": "Hello, this is an AI assistant calling from {company} regarding your recent enquiry. Is this a good time to talk?",
@@ -201,6 +211,11 @@ def looks_like_injection(text: str) -> bool:
 def build_system_prompt(company: str, config: dict, knowledge: list[tuple[str, str]]) -> str:
     langs = ", ".join(LANGUAGES[c] for c in config.get("languages", ["en"]) if c in LANGUAGES)
     parts = [GUARDRAILS.format(company=company, languages=langs or "English")]
+    if config.get("natural_spoken", True):
+        parts.append(
+            "SPEAKING STYLE: talk like a friendly person on the phone, not like a written document. Short sentences, one question at a time, "
+            "natural acknowledgements. In Indian languages, everyday English words (e.g. 'booking', 'EMI', 'site visit') are fine, as people say them."
+        )
     parts.append("BUSINESS INSTRUCTIONS:\n" + (config.get("instructions") or ""))
     if config.get("business_rules"):
         parts.append("BUSINESS RULES:\n" + "\n".join(f"- {r}" for r in config["business_rules"]))

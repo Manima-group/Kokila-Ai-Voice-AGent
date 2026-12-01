@@ -22,6 +22,9 @@ class Agent(IdMixin, TimestampMixin, TenantMixin, Base):
     latest_version: Mapped[int] = mapped_column(Integer, default=0)
     sync_status: Mapped[str] = mapped_column(String(20), default="not_synced")  # not_synced | synced | failed
     sync_error: Mapped[str | None] = mapped_column(Text)
+    # Each agent has one main job: instant (new leads), bulk (lists) or inbound (answers the business number).
+    channel: Mapped[str] = mapped_column(String(20), default="bulk", server_default="bulk")
+    voice_tier: Mapped[str] = mapped_column(String(20), default="standard", server_default="standard")  # standard | premium
 
 
 class AgentVersion(IdMixin, TimestampMixin, TenantMixin, Base):

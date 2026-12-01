@@ -35,6 +35,55 @@ Typical path: **AI Agent Builder → New agent** (pick a template) → edit gree
 * **Languages.** English, Hindi, Telugu, Tamil, Kannada, Malayalam and Marathi can be selected. With Retell, Hindi, Tamil, Kannada, Marathi and English are supported. Telugu and Malayalam are shown as *not supported by the current voice provider* until Retell lists them.
 * **Industry templates.** Receptionist, college admissions, real estate, appointment booking, customer support, sales follow-up, loans & insurance, hospital/clinic appointments, car dealership test drives, e-commerce order confirmation, restaurant reservations, recruitment screening, and coaching enquiries.
 
+### Hire an AI employee by describing the job
+* On **Calling Agent → Home**:
+  1. Type or dictate what the employee should do.
+  2. Pick the language (English, Hindi, Telugu, Tamil, Kannada, Malayalam or Marathi), whether it should sound natural, and its main job: **Instant** (calls new leads in seconds), **Bulk** (works through a list) or **Inbound** (answers your number).
+  3. Press **Continue**. Kokila drafts the name, opening line, instructions and the details to capture.
+  4. Review the draft, create it, test it, then publish.
+
+  If no AI model is configured, the draft starts from the closest industry template and says so.
+* **Template gallery:** BFSI, real estate, coaching, hospital & clinic, car & bike dealerships, interiors & construction.
+* **Getting started:** a checklist on Home tracks business details, first employee, test call, phone number, credits or plan, and first real conversation.
+
+### Results
+* **Leads:**
+  * totals, qualified, pending call-back and hot leads;
+  * search across names, numbers and captured details;
+  * filters for channel, last contacted, outcome and hot only;
+  * Pipeline, List, Cards and Priority views; Export CSV.
+* **Conversations:** every call with outcome and duration, totals, and Export CSV.
+* **Performance:**
+  * calls, connect rate, conversion, average length, leads, success rate (clean calls) and credits used;
+  * charts for calls over time, conversion funnel, outcomes, by channel and busiest hours (India time);
+  * filters for date range, employee, channel, issues only, minimum duration and test calls.
+* **Live activity:** the pill at the top ("2 on calls · 0.4/min") shows what is happening on the phone right now.
+
+### Incoming calls
+* A setup checklist: get a number, hire a receptionist, attach it.
+* **Which number rings whom** lets you choose the employee per number.
+* **Missed callers** shows who rang and whether they were called back.
+* When a lead your employee called rings that number back, the same employee answers with what it already knows (smart follow-ups).
+
+### Calling settings
+* **Smart follow-ups:** remember callers and pick up call-backs; on by default.
+* **Default language.**
+* **Remembered callers:** use **Forget** when someone asks.
+
+### Credits & billing
+* Choose **Plan minutes** or **Prepaid credits**.
+* Prepaid costs:
+  * talk time is Rs 5/min (standard voice) or Rs 6.80/min (premium), billed in 30-second blocks;
+  * nobody answering costs nothing;
+  * incoming calls use credits too;
+  * a phone number costs Rs 649/month from the balance.
+* Add credits with Razorpay. Credits appear when the payment is confirmed.
+* The **Statement** tab lists every movement (CSV download). **Spending by employee** shows where credits went.
+
+### Developers
+* Create API keys, copy the quickstart, place calls from your CRM, n8n or Zapier (`dry_run` first), and watch API activity.
+* Results come back through **Automations** webhooks.
+
 ## Business Assistant
 - **Business mode:** ask "What were today's sales?", "Which products are low in stock?", "How many invoices are overdue?". Answers come only from connected systems and show KPI cards, charts, tables, a CSV download and the data source. **Quick reports** work even when the AI model is not configured.
 - Actions that change data (e.g. creating a follow-up task) show an **Approval needed** card; nothing changes until you press **Approve**.

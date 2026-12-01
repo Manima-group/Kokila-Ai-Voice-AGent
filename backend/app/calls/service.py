@@ -201,6 +201,9 @@ def _post_process(db: Session, call: Call, ev: NormalizedEvent) -> None:
 
     if call.status in TERMINAL:
         record_call_usage(db, call)
+        from app.credits.service import charge_call
+
+        charge_call(db, call)
     contact = db.get(Contact, call.contact_id) if call.contact_id else None
     if call.outcome == "do_not_call" and contact:
         suppress(db, call.tenant_id, contact.phone_e164, "opt_out", "call")

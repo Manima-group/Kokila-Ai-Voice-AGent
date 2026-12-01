@@ -1,5 +1,33 @@
 # Changelog
 
+## [0.4.0] — 2026-12-01 — Outpero app parity
+### Added
+- **Credits & billing:** prepaid credit wallet beside plans.
+  - Rates per voice tier: Rs 5/min standard, Rs 6.80/min premium.
+  - Billed in 30-second blocks; unanswered and mock calls are free; inbound calls use credits.
+  - Razorpay top-ups, credited only by the signed webhook, with GST invoices.
+  - Statement with CSV export, spending by employee, and number rental (Rs 649/month) with overdue blocking.
+  - Super Admin can edit rates and grant or adjust credits.
+- **Home:** describe the job in plain language (voice input, 7 languages, natural speech, Instant/Bulk/Inbound), and an agent is drafted (LLM tool schema, or the nearest template, clearly labelled). Also a template gallery and a getting-started checklist.
+- **Agents:** main job (instant/bulk/inbound), voice tier, natural-spoken style, and an editing API (PATCH).
+- **Performance:**
+  - connect rate, conversion, success rate, average length, leads, credits used;
+  - calls over time, funnel, outcomes, by channel, busiest hours (IST);
+  - filters for agent, channel, issues, minimum duration and test calls.
+- **Leads & results:** counters (total, qualified, pending call-back, hot), search across captured info, filters, pipeline/list/cards/priority views, CSV export.
+- **Conversations:** counters and CSV export (numbers masked for viewers; formula-injection safe).
+- **Live calling activity pill:** on calls, talking, ringing, calls per minute, first calls, retries, and calls waiting for a result.
+- **Incoming calls:** setup checklist, number→agent mapping, missed callers. Call-backs are answered by the agent that made the call (smart follow-ups).
+- **Calling settings:** smart follow-ups toggle, default language, remembered callers with forget.
+- **Developers:**
+  - scoped API keys, stored as a hash only;
+  - public API `/api/v1/public`: `GET /me`, `GET /agents`, `POST /calls` with `dry_run`, consent, `Idempotency-Key` and the same compliance gates, plus `GET /calls/{id}`;
+  - API activity log (bodies never stored); quickstart snippets.
+- Template: interiors & construction.
+### Changed
+- Calling Agent navigation is grouped: AI employees / Results / Calling / Workspace.
+- Error responses carry an `x-kokila-error-code` header.
+
 ## [0.3.0] — 2026-12-01 — Outbound calling (Outpero parity)
 ### Added
 - **Instant leads (speed-to-lead):** lead sources (website form, Meta Lead Ads, Google Sheets, webhook/Pabbly/n8n, custom API) with hashed per-source keys, public `POST /api/v1/intake/leads`, consent evidence capture, idempotent intake, always-on instant call queue dialled within seconds (Celery fast path + 15 s scheduler fallback), Meta Lead Ads webhook (verify token, `X-Hub-Signature-256`, Graph API fetch, encrypted secrets), `lead.received` event.

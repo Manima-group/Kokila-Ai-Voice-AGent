@@ -56,6 +56,25 @@ curl -X POST $API/api/v1/intake/leads \
 
 Every POST is verified with `X-Hub-Signature-256` (HMAC-SHA256 with the app secret). Entries for other pages, and for forms outside the optional form allow-list, are ignored. Lead details are fetched from the Graph API (`META_GRAPH_VERSION`, default `v23.0`). Secrets are stored Fernet-encrypted. The consent wording you record must match the disclaimer on your Meta form.
 
+## Public API (server-to-server)
+Calling Agent → Developers → **Create key**. Base URL: `{PUBLIC_BASE_URL}/api/v1/public`, with `Authorization: Bearer kk_live_…`.
+
+| Method | Path | Scope | Notes |
+|---|---|---|---|
+| GET | `/me` | any | Organisation, key, billing mode and balance |
+| GET | `/agents` | `calls:read` | Published agents with channel and voice tier |
+| POST | `/calls` | `calls:write` | `{agent_id, phone, name?, from_phone_number_id?, purpose="sales", consent?: {source, evidence}, variables?, dry_run?}` |
+| GET | `/calls/{request_id}` | `calls:read` | Queue status, attempts, last outcome, call summary and extracted fields |
+
+How `POST /calls` behaves:
+* It uses an always-on API queue per (agent, number, purpose): one attempt, the caller decides about retries.
+* Without consent on file or in the request, it returns `409 call_not_allowed`.
+* `dry_run: true` returns every check (`outbound_enabled_for_plan`, `plan_or_credits`, `agent_and_number_ready`, `consent_and_do_not_call`, `calling_hours`) and dials nobody.
+* Repeating the same `Idempotency-Key` with the same key returns the original request (`"replayed": true`).
+* `variables` are passed to the agent as dynamic variables.
+
+Results arrive through the signed outbound webhooks below (`call.analyzed`).
+
 ## Outbound webhooks / n8n
 Calling Agent → Automations: add an HTTPS endpoint and copy the one-time signing secret. Verify `X-Kokila-Signature = sha256=HMAC_SHA256(secret, "{X-Kokila-Timestamp}." + body)`. Events: `call.*`, `call.handoff_requested`, `appointment.*`, `contact.opted_out`, `lead.received`. Failed deliveries retry with backoff (max 8) then dead-letter.
 

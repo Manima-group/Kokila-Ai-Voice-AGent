@@ -19,6 +19,7 @@ const PATHS = {
   calendar: "M4 5h16v16H4zM4 9h16M8 3v4M16 3v4",
   chart: "M4 20V10M10 20V4M16 20v-7M22 20H2",
   bolt: "M13 2 4 14h7l-1 8 9-12h-7z",
+  code: "M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16",
   inbox: "M3 13h5l2 3h4l2-3h5M5 5h14l2 8v6H3v-6z",
   arrowLeft: "M19 12H5M12 19l-7-7 7-7",
   arrowRight: "M5 12h14M12 5l7 7-7 7",

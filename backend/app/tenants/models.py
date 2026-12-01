@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -20,6 +20,9 @@ class Tenant(IdMixin, TimestampMixin, Base):
     # Compliance profile required before live outbound (TRAI TCCCPR / DLT). See docs/TELECOM_COMPLIANCE_CHECKLIST.md
     compliance: Mapped[dict] = mapped_column(JSONB, default=dict)
     settings: Mapped[dict] = mapped_column(JSONB, default=dict)
+    # plan: included minutes per subscription period (default) | prepaid: talk time charged from the credit wallet
+    billing_mode: Mapped[str] = mapped_column(String(20), default="plan", server_default="plan")
+    credit_balance_minor: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0")
 
 
 class User(IdMixin, TimestampMixin, Base):

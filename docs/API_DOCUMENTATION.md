@@ -30,7 +30,7 @@ curl -X PATCH $API/api/v1/admin/tenants/$TENANT/capabilities -H "Authorization: 
   -d '{"changes":[{"key":"product.calling_agent","enabled":false}],"expected_revision":1,"reason":"Assistant-only contract"}'
 ```
 
-## Endpoints (153 operations)
+## Endpoints (186 operations)
 
 
 ### admin
@@ -38,6 +38,8 @@ curl -X PATCH $API/api/v1/admin/tenants/$TENANT/capabilities -H "Authorization: 
 | Method | Path | Summary |
 |---|---|---|
 | GET | `/api/v1/admin/audit-logs` | Platform Audit |
+| GET | `/api/v1/admin/credit-rates` | Get Rates |
+| PUT | `/api/v1/admin/credit-rates` | Put Rates |
 | GET | `/api/v1/admin/health` | Platform Health |
 | GET | `/api/v1/admin/kill-switch` | Get Kill Switch |
 | PUT | `/api/v1/admin/kill-switch` | Set Kill Switch |
@@ -46,6 +48,7 @@ curl -X PATCH $API/api/v1/admin/tenants/$TENANT/capabilities -H "Authorization: 
 | GET | `/api/v1/admin/tenants` | Tenants |
 | GET | `/api/v1/admin/tenants/{tenant_id}` | Tenant Detail |
 | POST | `/api/v1/admin/tenants/{tenant_id}/compliance-decision` | Compliance Decision |
+| POST | `/api/v1/admin/tenants/{tenant_id}/credits` | Grant |
 | POST | `/api/v1/admin/tenants/{tenant_id}/plan` | Assign Plan |
 | POST | `/api/v1/admin/tenants/{tenant_id}/status` | Set Status |
 
@@ -55,6 +58,7 @@ curl -X PATCH $API/api/v1/admin/tenants/$TENANT/capabilities -H "Authorization: 
 |---|---|---|
 | GET | `/api/v1/agents` | List Agents |
 | POST | `/api/v1/agents` | Create Agent |
+| POST | `/api/v1/agents/draft` | Draft |
 | DELETE | `/api/v1/agents/knowledge/documents/{doc_id}` | Delete Doc |
 | GET | `/api/v1/agents/knowledge/sources` | List Sources |
 | POST | `/api/v1/agents/knowledge/sources` | Create Source |
@@ -62,6 +66,7 @@ curl -X PATCH $API/api/v1/admin/tenants/$TENANT/capabilities -H "Authorization: 
 | POST | `/api/v1/agents/knowledge/sources/{source_id}/documents` | Add Doc |
 | GET | `/api/v1/agents/templates` | Templates |
 | GET | `/api/v1/agents/{agent_id}` | Get Agent |
+| PATCH | `/api/v1/agents/{agent_id}` | Patch Agent |
 | POST | `/api/v1/agents/{agent_id}/archive` | Archive |
 | GET | `/api/v1/agents/{agent_id}/versions` | Versions |
 | POST | `/api/v1/agents/{agent_id}/versions` | New Version |
@@ -195,6 +200,38 @@ curl -X PATCH $API/api/v1/admin/tenants/$TENANT/capabilities -H "Authorization: 
 | POST | `/api/v1/suppression` | Add Suppression |
 | DELETE | `/api/v1/suppression/{entry_id}` | Remove Suppression |
 
+### credits
+
+| Method | Path | Summary |
+|---|---|---|
+| GET | `/api/v1/billing/credits` | Get Summary |
+| POST | `/api/v1/billing/credits/mode` | Set Mode |
+| GET | `/api/v1/billing/credits/spending` | Spending |
+| GET | `/api/v1/billing/credits/statement` | Statement |
+| GET | `/api/v1/billing/credits/statement.csv` | Statement Csv |
+| POST | `/api/v1/billing/credits/topup` | Topup |
+
+### developers
+
+| Method | Path | Summary |
+|---|---|---|
+| GET | `/api/v1/developers/activity` | Activity |
+| GET | `/api/v1/developers/keys` | List Keys |
+| POST | `/api/v1/developers/keys` | Create Key |
+| POST | `/api/v1/developers/keys/{key_id}/revoke` | Revoke Key |
+| GET | `/api/v1/developers/overview` | Overview |
+
+### insights
+
+| Method | Path | Summary |
+|---|---|---|
+| GET | `/api/v1/insights/conversations` | Conversations Summary |
+| GET | `/api/v1/insights/conversations.csv` | Export Calls |
+| GET | `/api/v1/insights/leads` | Leads |
+| GET | `/api/v1/insights/leads.csv` | Export Leads |
+| GET | `/api/v1/insights/live` | Live |
+| GET | `/api/v1/insights/performance` | Performance |
+
 ### instant-leads
 
 | Method | Path | Summary |
@@ -270,6 +307,15 @@ curl -X PATCH $API/api/v1/admin/tenants/$TENANT/capabilities -H "Authorization: 
 | PATCH | `/api/v1/admin/tenants/{tenant_id}/capabilities` | Update Tenant Caps |
 | GET | `/api/v1/me/capabilities` | My Capabilities |
 
+### public-api
+
+| Method | Path | Summary |
+|---|---|---|
+| GET | `/api/v1/public/agents` | Public Agents |
+| POST | `/api/v1/public/calls` | Place Call |
+| GET | `/api/v1/public/calls/{request_id}` | Call Status |
+| GET | `/api/v1/public/me` | Me |
+
 ### telephony
 
 | Method | Path | Summary |
@@ -290,3 +336,15 @@ curl -X PATCH $API/api/v1/admin/tenants/$TENANT/capabilities -H "Authorization: 
 | POST | `/api/v1/webhooks/{provider}` | Provider Webhook |
 | POST | `/api/v1/webhooks/{provider}/accounts/{account_id}` | Provider Account Webhook |
 | POST | `/api/v1/webhooks/{provider}/tools/{tool}` | Tool Call |
+
+### workspace
+
+| Method | Path | Summary |
+|---|---|---|
+| GET | `/api/v1/workspace/calling-settings` | Get Calling Settings |
+| PATCH | `/api/v1/workspace/calling-settings` | Patch Calling Settings |
+| GET | `/api/v1/workspace/getting-started` | Getting Started |
+| GET | `/api/v1/workspace/inbound` | Inbound Overview |
+| GET | `/api/v1/workspace/inbound/missed` | Missed Callers |
+| GET | `/api/v1/workspace/remembered-callers` | Remembered Callers |
+| POST | `/api/v1/workspace/remembered-callers/{contact_id}/forget` | Forget Caller |

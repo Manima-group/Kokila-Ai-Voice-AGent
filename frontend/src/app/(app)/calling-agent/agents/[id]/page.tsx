@@ -67,6 +67,22 @@ function Editor({ id, a, meta, initial }: { id: string; a: Detail; meta: Templat
         {a.sync_error && <ErrorBox error={new Error(`Last provider sync error: ${a.sync_error}`)} />}
         {notice && <div className="rounded-lg border border-green-200 bg-green-50 px-4 py-2 text-sm text-green-700">{notice}</div>}
       </div>
+      <div className="card mt-4 flex flex-wrap items-end gap-4 text-sm">
+        <label><span className="label">Main job</span>
+          <select className="input w-80" disabled={!editable} value={a.channel} onChange={(e) => run(() => api(`/agents/${id}`, { method: "PATCH", body: { channel: e.target.value } }), "Main job updated.")}>
+            <option value="instant">Instant: calls new leads in seconds</option>
+            <option value="bulk">Bulk: works through a list</option>
+            <option value="inbound">Inbound: answers your number</option>
+          </select>
+        </label>
+        <label><span className="label">Voice</span>
+          <select className="input w-56" disabled={!editable} value={a.voice_tier} onChange={(e) => run(() => api(`/agents/${id}`, { method: "PATCH", body: { voice_tier: e.target.value } }), "Voice tier updated.")}>
+            <option value="standard">Standard · more natural</option>
+            <option value="premium">Premium · most lifelike</option>
+          </select>
+        </label>
+        <label className="flex items-center gap-2 pb-2"><input type="checkbox" disabled={!editable} checked={cfg.natural_spoken ?? true} onChange={(e) => setCfg({ ...cfg, natural_spoken: e.target.checked })} /> Natural spoken style <span className="text-xs text-muted">(saved with the next version)</span></label>
+      </div>
       <div className="mt-4 grid gap-6 lg:grid-cols-3">
         <div className="card space-y-4 lg:col-span-2">
           <h2 className="font-semibold">Configuration</h2>

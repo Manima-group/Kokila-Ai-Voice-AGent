@@ -2,95 +2,106 @@
 
 import { useState } from "react";
 
-import { Badge, Empty, ErrorBox, Loading, PageHeader, Stat, Table } from "@/components/ui";
+import { Columns, Funnel, HBars } from "@/components/charts";
+import { ErrorBox, Loading, PageHeader, Stat } from "@/components/ui";
 import { useApi } from "@/hooks/useApi";
-import { useAuth } from "@/lib/auth";
+import { fmtINR } from "@/lib/api";
+import type { Agent } from "@/types";
 
-type Overview = {
-  calls: { total: number; answered: number; failed: number; inbound: number; outbound: number; answer_rate: number | null; handoffs: number };
-  duration: { total_minutes: number; avg_answered_seconds: number };
-  leads: { created: number; qualified: number; converted: number; qualification_rate: number | null };
+type Perf = {
+  calls: number;
+  connected: number;
+  connect_rate: number | null;
+  conversion: number | null;
+  avg_call_seconds: number | null;
+  leads: number;
+  success_rate: number | null;
+  credits_used_minor: number;
+  series: { day: string; calls: number; connected: number; positive: number }[];
+  funnel: { stage: string; count: number }[];
   outcomes: Record<string, number>;
-  daily: { day: string; calls: number; answered: number }[];
-  provider_cost: { provider: string; amount_minor: number | null; currency_note: string; calls_without_cost_data: number }[];
+  by_channel: { channel: string; calls: number; connected: number; positive: number }[];
+  busiest_hours: { hour: number; calls: number; connected: number }[];
 };
-type AgentPerf = { agent_id: string; name: string; calls: number; answered: number; avg_seconds: number; positive_outcomes: number };
-type CampPerf = { campaign_id: string; name: string; status: string; calls: number; answered: number; conversions: number; opt_outs: number; conversion_rate: number | null };
-type Usage = { daily: { day: string; minutes: number; calls: number }[]; mock_minutes_excluded: number };
 const pct = (v: number | null) => (v == null ? "—" : `${Math.round(v * 100)}%`);
+const RANGES: [string, number][] = [["Last 7 days", 7], ["Last 30 days", 30], ["Last 90 days", 90]];
+const CHANNEL_LABEL: Record<string, string> = { inbound: "Incoming", instant: "Instant leads", bulk: "Campaigns", direct: "Tests & API" };
 
-export default function Analytics() {
-  const { can } = useAuth();
+export default function Performance() {
   const [days, setDays] = useState(30);
-  const [mock, setMock] = useState(false);
-  const ov = useApi<Overview>(`/analytics/overview?days=${days}&include_mock=${mock}`);
-  const agents = useApi<AgentPerf[]>(`/analytics/agents?days=${days}`);
-  const camps = useApi<CampPerf[]>("/analytics/campaigns");
-  const usage = useApi<Usage>(can("billing:read") ? `/billing/usage?days=${days}` : null);
-  const max = Math.max(1, ...(ov.data?.daily.map((d) => d.calls) ?? [1]));
-
+  const [custom, setCustom] = useState<{ start: string; end: string } | null>(null);
+  const [agent, setAgent] = useState("");
+  const [channel, setChannel] = useState("");
+  const [issues, setIssues] = useState(false);
+  const [minDur, setMinDur] = useState(0);
+  const [includeTests, setIncludeTests] = useState(false);
+  const agents = useApi<Agent[]>("/agents");
+  const qs = new URLSearchParams({
+    ...(custom?.start && custom?.end ? { start: custom.start, end: custom.end } : { days: String(days) }),
+    ...(agent && { agent_id: agent }),
+    ...(channel && { channel }),
+    ...(issues && { issues_only: "true" }),
+    ...(minDur > 0 && { min_duration: String(minDur) }),
+    ...(includeTests && { include_mock: "true" }),
+  });
+  const q = useApi<Perf>(`/insights/performance?${qs}`);
+  const p = q.data;
   return (
     <div>
-      <PageHeader title="Analytics" subtitle="Computed from stored call, lead and usage records."
-        actions={<>
-          <select className="input w-36" value={days} onChange={(e) => setDays(Number(e.target.value))} aria-label="Period">{[7, 30, 90, 365].map((d) => <option key={d} value={d}>Last {d} days</option>)}</select>
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={mock} onChange={(e) => setMock(e.target.checked)} /> include mock</label>
-        </>} />
-      {ov.isLoading ? <Loading /> : ov.error ? <ErrorBox error={ov.error} /> : ov.data && (
+      <PageHeader title="Performance" subtitle="How your AI employees are doing. Days and hours are India time." actions={<button className="btn-secondary" onClick={() => q.refetch()} aria-label="Refresh">↻</button>} />
+      <div className="mb-4 flex flex-wrap items-center gap-2 text-sm">
+        <div className="flex rounded-lg border border-line bg-white p-0.5" role="group" aria-label="Date range">
+          {RANGES.map(([label, d]) => (
+            <button key={d} className={`rounded-md px-3 py-1.5 ${!custom && days === d ? "bg-brand-50 font-medium text-brand-700" : "text-muted"}`} onClick={() => { setDays(d); setCustom(null); }}>{label}</button>
+          ))}
+          <button className={`rounded-md px-3 py-1.5 ${custom ? "bg-brand-50 font-medium text-brand-700" : "text-muted"}`} onClick={() => setCustom({ start: "", end: "" })}>Custom</button>
+        </div>
+        {custom && (
+          <>
+            <input type="date" className="input w-40" value={custom.start} onChange={(e) => setCustom({ ...custom, start: e.target.value })} aria-label="From" />
+            <input type="date" className="input w-40" value={custom.end} onChange={(e) => setCustom({ ...custom, end: e.target.value })} aria-label="To" />
+          </>
+        )}
+        <select className="input w-48" value={agent} onChange={(e) => setAgent(e.target.value)} aria-label="Employee">
+          <option value="">All employees</option>{agents.data?.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+        </select>
+        <select className="input w-44" value={channel} onChange={(e) => setChannel(e.target.value)} aria-label="Channel">
+          <option value="">All channels</option>{Object.entries(CHANNEL_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+        </select>
+        <label className="flex items-center gap-1.5"><input type="checkbox" checked={issues} onChange={(e) => setIssues(e.target.checked)} /> Issues only</label>
+        <label className="flex items-center gap-1.5">Min duration <input type="number" min={0} className="input w-20" value={minDur} onChange={(e) => setMinDur(Number(e.target.value) || 0)} /> s</label>
+        <label className="flex items-center gap-1.5"><input type="checkbox" checked={includeTests} onChange={(e) => setIncludeTests(e.target.checked)} /> Include test calls</label>
+      </div>
+      {q.isLoading ? <Loading /> : q.error ? <ErrorBox error={q.error} /> : p && (
         <>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Stat label="Call volume" value={ov.data.calls.total} hint={`${ov.data.calls.inbound} in · ${ov.data.calls.outbound} out`} />
-            <Stat label="Answered" value={ov.data.calls.answered} hint={`answer rate ${pct(ov.data.calls.answer_rate)}`} />
-            <Stat label="Failed" value={ov.data.calls.failed} />
-            <Stat label="Avg answered duration" value={`${ov.data.duration.avg_answered_seconds}s`} hint={`${ov.data.duration.total_minutes} min total`} />
-            <Stat label="Leads created" value={ov.data.leads.created} />
-            <Stat label="Qualified" value={ov.data.leads.qualified} hint={`rate ${pct(ov.data.leads.qualification_rate)}`} />
-            <Stat label="Converted" value={ov.data.leads.converted} />
-            <Stat label="Human handoffs" value={ov.data.calls.handoffs} />
+            <Stat label="Calls" value={p.calls} />
+            <Stat label="Connect rate" value={pct(p.connect_rate)} hint={`${p.connected} reached a person`} />
+            <Stat label="Conversion" value={pct(p.conversion)} hint="interested or booked, of connected" />
+            <Stat label="Avg call length" value={p.avg_call_seconds ? `${p.avg_call_seconds}s` : "—"} />
           </div>
-          <div className="card mt-6">
-            <h2 className="mb-3 font-semibold">Daily calls</h2>
-            {ov.data.daily.length ? (
-              <div className="flex h-40 items-end gap-1" role="img" aria-label="Daily call volume bar chart">
-                {ov.data.daily.map((d) => (
-                  <div key={d.day} className="group relative flex-1" title={`${d.day}: ${d.calls} calls, ${d.answered} answered`}>
-                    <div className="rounded-t bg-gray-200" style={{ height: `${(d.calls / max) * 150}px` }}>
-                      <div className="rounded-t bg-brand-500" style={{ height: `${d.calls ? (d.answered / d.calls) * 100 : 0}%` }} />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : <p className="text-sm text-muted">No calls in this period.</p>}
-            <p className="mt-2 text-xs text-muted">Orange = answered, grey = not answered.</p>
+          <div className="mt-4 grid gap-4 sm:grid-cols-3">
+            <Stat label="Leads" value={p.leads} hint="people who were interested or booked" />
+            <Stat label="Success rate" value={pct(p.success_rate)} hint="clean calls (no technical failure)" />
+            <Stat label="Credits used" value={p.credits_used_minor ? fmtINR(p.credits_used_minor) : "—"} hint="prepaid talk time only" />
           </div>
-          <div className="mt-6 grid gap-6 lg:grid-cols-2">
-            <div className="card">
-              <h2 className="mb-3 font-semibold">Outcomes</h2>
-              <div className="flex flex-wrap gap-2 text-sm">{Object.entries(ov.data.outcomes).map(([k, v]) => <span key={k}><Badge>{k}</Badge> {v}</span>)}</div>
-              {!Object.keys(ov.data.outcomes).length && <p className="text-sm text-muted">No outcomes yet.</p>}
-            </div>
-            <div className="card">
-              <h2 className="mb-3 font-semibold">Provider cost</h2>
-              {ov.data.provider_cost.length ? ov.data.provider_cost.map((p) => (
-                <div key={p.provider} className="text-sm">{p.provider}: {p.amount_minor ?? "unknown"} {p.currency_note} {p.calls_without_cost_data > 0 && <span className="text-xs text-muted">({p.calls_without_cost_data} calls without cost data)</span>}</div>
-              )) : <p className="text-sm text-muted">No provider cost data.</p>}
-              {usage.data && <p className="mt-3 text-sm">Billable minutes: {usage.data.daily.reduce((a, d) => a + d.minutes, 0)} <span className="text-xs text-muted">(mock minutes excluded: {usage.data.mock_minutes_excluded})</span></p>}
-            </div>
+          <div className="mt-4 grid gap-4 lg:grid-cols-3">
+            <section className="card lg:col-span-2"><h2 className="mb-1 font-semibold">Calls over time</h2><p className="mb-3 text-xs text-muted">India days · dark = connected</p>
+              <Columns label="Calls per day" data={p.series.map((s) => ({ key: s.day.slice(5), value: s.calls, secondary: s.connected, hint: s.day }))} />
+            </section>
+            <section className="card"><h2 className="mb-3 font-semibold">Conversion funnel</h2><Funnel stages={p.funnel} /></section>
+            <section className="card"><h2 className="mb-3 font-semibold">Outcomes</h2>
+              <HBars label="Outcomes" data={Object.entries(p.outcomes).sort((a, b) => b[1] - a[1]).map(([k, v]) => ({ key: k, value: v }))} />
+            </section>
+            <section className="card"><h2 className="mb-3 font-semibold">By channel</h2>
+              <HBars label="Calls by channel" data={p.by_channel.map((c) => ({ key: CHANNEL_LABEL[c.channel] ?? c.channel, value: c.calls, note: c.calls ? `${Math.round((c.connected / c.calls) * 100)}% connected` : undefined }))} />
+            </section>
+            <section className="card"><h2 className="mb-1 font-semibold">Busiest hours</h2><p className="mb-3 text-xs text-muted">India time · each bar is one hour</p>
+              <Columns label="Calls by hour" height={120} data={p.busiest_hours.map((h) => ({ key: `${h.hour}:00`, value: h.calls, secondary: h.connected }))} />
+            </section>
           </div>
         </>
       )}
-      <h2 className="mb-3 mt-8 font-semibold">Agent performance</h2>
-      {agents.data?.length ? (
-        <Table head={["Agent", "Calls", "Answered", "Avg seconds", "Positive outcomes"]}>
-          {agents.data.map((a) => <tr key={a.agent_id}><td className="td">{a.name}</td><td className="td">{a.calls}</td><td className="td">{a.answered}</td><td className="td">{a.avg_seconds}</td><td className="td">{a.positive_outcomes}</td></tr>)}
-        </Table>
-      ) : <Empty title="No agents" />}
-      <h2 className="mb-3 mt-8 font-semibold">Campaign performance</h2>
-      {camps.data?.length ? (
-        <Table head={["Campaign", "Status", "Calls", "Answered", "Conversions", "Opt-outs", "Conversion rate"]}>
-          {camps.data.map((c) => <tr key={c.campaign_id}><td className="td">{c.name}</td><td className="td"><Badge>{c.status}</Badge></td><td className="td">{c.calls}</td><td className="td">{c.answered}</td><td className="td">{c.conversions}</td><td className="td">{c.opt_outs}</td><td className="td">{pct(c.conversion_rate)}</td></tr>)}
-        </Table>
-      ) : <Empty title="No campaigns" />}
     </div>
   );
 }

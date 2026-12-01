@@ -64,10 +64,49 @@ def _handle_inbound(db: Session, provider: VoiceProvider, route_key: str, payloa
         if to_number
         else None
     )
-    if number is None or number.inbound_agent_id is None:
+    if number is None or number.rental_status == "overdue":
         return {"call_inbound": {}}
+    if number.inbound_agent_id is None:
+        number_agent = _callback_agent(db, number, ev)
+        if number_agent is None:
+            return {"call_inbound": {}}
+        return _answer(db, number, number_agent, ev, callback=True)
+    return _answer(db, number, db.get(Agent, number.inbound_agent_id), ev, callback=False)
+
+
+def _callback_agent(db: Session, number: PhoneNumber, ev) -> Agent | None:
+    """A lead ringing back the number an agent called them from reaches that same agent (smart follow-ups)."""
+    from datetime import timedelta
+
+    from app.telephony.models import Call
+
     tenant = db.get(Tenant, number.tenant_id)
-    agent = db.get(Agent, number.inbound_agent_id)
+    if tenant is None or not smart_followups_on(tenant):
+        return None
+    caller = try_normalize(ev.from_number)
+    if not caller:
+        return None
+    last = db.scalar(
+        select(Call)
+        .where(
+            Call.tenant_id == number.tenant_id,
+            Call.direction == "outbound",
+            Call.phone_number_id == number.id,
+            Call.to_number == caller,
+            Call.created_at >= datetime.now(UTC) - timedelta(days=30),
+        )
+        .order_by(Call.created_at.desc())
+        .limit(1)
+    )
+    return db.get(Agent, last.agent_id) if last and last.agent_id else None
+
+
+def smart_followups_on(tenant: Tenant) -> bool:
+    return bool((tenant.settings or {}).get("smart_followups", True))
+
+
+def _answer(db: Session, number: PhoneNumber, agent: Agent | None, ev, *, callback: bool) -> dict:
+    tenant = db.get(Tenant, number.tenant_id)
     if tenant is None or tenant.status != "active" or agent is None or agent.status != "published" or not agent.provider_agent_id:
         return {"call_inbound": {}}
     from app.platform.entitlements import has as has_capability
@@ -85,7 +124,7 @@ def _handle_inbound(db: Session, provider: VoiceProvider, route_key: str, payloa
 
     memory = {"customer_name": "", "previous_call_summary": "", "previous_call_outcome": ""}
     caller = try_normalize(ev.from_number)
-    if caller:
+    if caller and smart_followups_on(tenant):
         contact = db.scalar(select(Contact).where(Contact.tenant_id == tenant.id, Contact.phone_e164 == caller))
         if contact is not None:
             memory = caller_memory(db, tenant.id, contact)
@@ -93,7 +132,7 @@ def _handle_inbound(db: Session, provider: VoiceProvider, route_key: str, payloa
         "call_inbound": {
             "override_agent_id": agent.provider_agent_id,
             "dynamic_variables": {"company_name": tenant.name, **memory},
-            "metadata": {"kokila_tenant_id": str(tenant.id), "kokila_phone_number_id": str(number.id)},
+            "metadata": {"kokila_tenant_id": str(tenant.id), "kokila_phone_number_id": str(number.id), "kokila_callback": "1" if callback else "0"},
         }
     }
 

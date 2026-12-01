@@ -81,6 +81,8 @@ def compliance_problems(db: Session, campaign: Campaign, tenant: Tenant, provide
     number = db.get(PhoneNumber, campaign.from_phone_number_id)
     if number is None or number.status != "active" or not number.outbound_enabled:
         problems.append("from_number_not_enabled_for_outbound")
+    elif number.rental_status == "overdue":
+        problems.append("from_number_rental_overdue")
     agent = db.get(Agent, campaign.agent_id)
     if agent is None or agent.status != "published" or not agent.provider_agent_id:
         problems.append("agent_not_published")
@@ -278,7 +280,7 @@ def dispatch_campaign(db: Session, campaign: Campaign, now: datetime | None = No
                     provider_agent_id=agent.provider_agent_id or "",
                     idempotency_key=attempt.idempotency_key,
                     metadata={"kokila_tenant_id": str(campaign.tenant_id), "kokila_attempt_id": str(attempt.id), "kokila_campaign_id": str(campaign.id)},
-                    dynamic_variables=caller_memory(db, campaign.tenant_id, contact),
+                    dynamic_variables={**caller_memory(db, campaign.tenant_id, contact), **{str(k): str(v) for k, v in (cc.variables or {}).items()}},
                 )
             )
         except ProviderError as exc:
@@ -316,11 +318,19 @@ def dispatch_campaign(db: Session, campaign: Campaign, now: datetime | None = No
 
 
 def caller_memory(db: Session, tenant_id: uuid.UUID, contact: Contact) -> dict[str, str]:
-    """Dynamic variables so the agent recognises a returning customer (name + last call summary)."""
-    last = db.scalar(
-        select(Call).where(Call.tenant_id == tenant_id, Call.contact_id == contact.id, Call.summary.is_not(None)).order_by(Call.created_at.desc()).limit(1)
-    )
+    """Dynamic variables so the agent recognises a returning customer (name + last call summary).
+
+    Off when the organisation disables smart follow-ups; calls before a "forget this caller" are ignored.
+    """
     out = {"customer_name": contact.name or "", "previous_call_summary": "", "previous_call_outcome": ""}
+    tenant = db.get(Tenant, tenant_id)
+    if tenant is not None and not (tenant.settings or {}).get("smart_followups", True):
+        return out
+    stmt = select(Call).where(Call.tenant_id == tenant_id, Call.contact_id == contact.id, Call.summary.is_not(None))
+    reset = (contact.attributes or {}).get("memory_reset_at")
+    if reset:
+        stmt = stmt.where(Call.created_at > datetime.fromisoformat(reset))
+    last = db.scalar(stmt.order_by(Call.created_at.desc()).limit(1))
     if last is not None:
         out["previous_call_summary"] = (last.summary or "")[:600]
         out["previous_call_outcome"] = last.outcome or ""
@@ -406,7 +416,7 @@ def on_call_finished(db: Session, call: Call) -> None:
 
 
 def _maybe_complete(db: Session, campaign: Campaign) -> None:
-    if campaign.status != "running" or campaign.kind == "instant":  # instant queues stay open for new leads
+    if campaign.status != "running" or campaign.kind in ("instant", "api"):  # always-on queues stay open
         return
     open_count = (
         db.scalar(
