@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.5.0] — 2026-12-03 — Kokila Voice (India engine)
+### Added
+- **Kokila Voice:** Kokila's own calling engine, selected with `VOICE_PROVIDER=kokila`, beside Retell.
+  - Plivo (India data region) carries +91 calls; the new `voice` service runs each conversation with Pipecat,
+    Sarvam speech-to-text (Saaras v4), an LLM (Sarvam or OpenAI) and Sarvam text-to-speech (Bulbul v3).
+  - All seven languages, including Telugu and Malayalam.
+  - Outbound (test calls, instant leads, campaigns) with Redis idempotency; inbound via the `kokila_voice` Plivo
+    application, assigned automatically when a number is added.
+  - Agent tools, end call, live transfer to a human, post-call summary/sentiment/fields, max call length.
+  - Plivo Signature V3 on every callback; signed, expiring media-stream tokens; signed engine events through the
+    existing webhook store.
+  - `docker compose --profile voice`, Caddy `/ws/*` route, `/ready` lists missing engine settings.
+  - Guide: `docs/KOKILA_VOICE_INDIA.md`.
+### Changed
+- Agent spec building moved to `app/agents/spec.py` (shared by publish and the voice service).
+- Tool execution is shared by Retell tool webhooks and Kokila Voice (`run_tool`).
+
 ## [0.4.0] — 2026-12-01 — Outpero app parity
 ### Added
 - **Credits & billing:** prepaid credit wallet beside plans.

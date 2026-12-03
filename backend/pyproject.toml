@@ -26,7 +26,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.11"]
+dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.11", "plivo>=4.60"]  # plivo: signature conformance test only
+# Kokila Voice media service (docker compose --profile voice). Not needed by the API, worker or beat.
+voice = ["pipecat-ai[sarvam,silero,openai,websocket]>=1.17,<2"]
 
 [tool.ruff]
 line-length = 160

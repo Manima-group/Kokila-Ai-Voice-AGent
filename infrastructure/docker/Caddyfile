@@ -5,9 +5,15 @@
 	reverse_proxy web:3000
 }
 
-# Public API host used for provider webhooks (Retell, Razorpay) and agent tool calls.
+# Public API host used for provider webhooks (Retell, Plivo, Razorpay) and agent tool calls.
+# /ws/* is the Kokila Voice media stream (voice service); set VOICE_ENGINE_WS_URL=wss://{$API_DOMAIN}.
 {$API_DOMAIN} {
-	encode gzip
 	header Strict-Transport-Security "max-age=63072000; includeSubDomains"
-	reverse_proxy api:8000
+	handle /ws/* {
+		reverse_proxy voice:8010
+	}
+	handle {
+		encode gzip
+		reverse_proxy api:8000
+	}
 }

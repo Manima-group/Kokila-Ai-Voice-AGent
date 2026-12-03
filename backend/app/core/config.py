@@ -27,9 +27,21 @@ class Settings(BaseSettings):
     cookie_secure: bool = False
 
     # Voice
-    voice_provider: Literal["mock", "retell"] = "mock"
+    voice_provider: Literal["mock", "retell", "kokila"] = "mock"
     retell_api_key: str = ""
     mock_webhook_secret: str = "mock-webhook-secret-dev"
+
+    # Kokila Voice (India): our own engine. Plivo (India data region) carries the call, Pipecat runs the
+    # conversation, Sarvam hears and speaks. The `voice` service serves the media WebSocket.
+    plivo_auth_id: str = ""
+    plivo_auth_token: str = ""
+    plivo_api_base: str = "https://api.plivo.com/v1"
+    sarvam_api_key: str = ""
+    voice_engine_secret: str = ""  # signs engine events and media-stream tokens
+    voice_engine_ws_url: str = ""  # public wss:// base of the voice service, e.g. wss://voice.example.com
+    voice_engine_llm: Literal["sarvam", "openai"] = "sarvam"
+    voice_engine_llm_model: str = ""  # default per LLM: sarvam-105b | gpt-4.1-mini
+    voice_engine_tts_model: str = "bulbul:v3"
     # Meta Lead Ads: Graph API version used to fetch lead details (per lead source page token)
     meta_graph_version: str = "v23.0"
     rate_limit_intake_per_minute: int = 120
@@ -77,11 +89,28 @@ class Settings(BaseSettings):
                 problems.append("VOICE_PROVIDER=mock is not allowed in production")
             if self.voice_provider == "retell" and not self.retell_api_key:
                 problems.append("RETELL_API_KEY is required when VOICE_PROVIDER=retell")
+            if self.voice_provider == "kokila":
+                problems += [f"{n} is required when VOICE_PROVIDER=kokila" for n in self.voice_engine_missing()]
+                if len(self.voice_engine_secret) < 32:
+                    problems.append("VOICE_ENGINE_SECRET must be at least 32 characters")
             if not self.cookie_secure:
                 problems.append("COOKIE_SECURE must be true in production")
             if problems:
                 raise ValueError("; ".join(problems))
         return self
+
+    def voice_engine_missing(self) -> list[str]:
+        """Names of settings the Kokila Voice engine still needs (empty = configured)."""
+        need = {
+            "PLIVO_AUTH_ID": self.plivo_auth_id,
+            "PLIVO_AUTH_TOKEN": self.plivo_auth_token,
+            "SARVAM_API_KEY": self.sarvam_api_key,
+            "VOICE_ENGINE_SECRET": self.voice_engine_secret,
+            "VOICE_ENGINE_WS_URL": self.voice_engine_ws_url,
+        }
+        if self.voice_engine_llm == "openai":
+            need["OPENAI_API_KEY"] = self.openai_api_key
+        return [k for k, v in need.items() if not v]
 
     @property
     def billing_configured(self) -> bool:

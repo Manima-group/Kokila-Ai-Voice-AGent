@@ -60,7 +60,7 @@ function Editor({ id, a, meta, initial }: { id: string; a: Detail; meta: Templat
 
   return (
     <div>
-      <PageHeader title={a.name} subtitle={`${a.template.replace(/_/g, " ")} · provider: ${a.provider}`}
+      <PageHeader title={a.name} subtitle={`${a.template.replace(/_/g, " ")} · provider: ${a.provider === "kokila" ? "Kokila Voice (India)" : a.provider}`}
         actions={<><Badge>{a.status}</Badge><Badge tone={a.sync_status === "synced" ? "green" : a.sync_status === "failed" ? "red" : "grey"}>{a.sync_status}</Badge></>} />
       <div className="space-y-3">
         <ErrorBox error={error} />
@@ -103,7 +103,7 @@ function Editor({ id, a, meta, initial }: { id: string; a: Detail; meta: Templat
               </div>
               <p className="mt-1 text-xs text-muted">The first selected language is the agent&apos;s primary language.</p>
             </div>
-            <Field label="Voice ID" hint="Provider voice identifier (e.g. a Retell voice id)"><input className="input" value={cfg.voice_id} onChange={(e) => set("voice_id", e.target.value)} /></Field>
+            <Field label="Voice ID" hint={a.provider === "kokila" ? "A Sarvam voice: priya, kavya, neha, ritu, rahul, aditya, rohan, amit… (default: priya)" : "Provider voice identifier (e.g. a Retell voice id)"}><input className="input" value={cfg.voice_id} onChange={(e) => set("voice_id", e.target.value)} /></Field>
             <Field label="Greeting"><textarea className="input" rows={2} value={cfg.greeting} onChange={(e) => set("greeting", e.target.value)} /></Field>
             <Field label="Instructions"><textarea className="input" rows={6} value={cfg.instructions} onChange={(e) => set("instructions", e.target.value)} /></Field>
             <Field label="Business rules" hint="One rule per line, e.g. 'Never quote prices; offer a callback.'">

@@ -3,9 +3,14 @@ ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 WORKDIR /build
 COPY pyproject.toml ./
 RUN python -m venv /opt/venv && /opt/venv/bin/pip install --upgrade pip
-RUN /opt/venv/bin/python - <<'PY'
-import subprocess, tomllib
-deps = tomllib.load(open("pyproject.toml", "rb"))["project"]["dependencies"]
+# INSTALL_VOICE=true adds the Kokila Voice media stack (Pipecat + Sarvam) for the `voice` service only.
+ARG INSTALL_VOICE=false
+RUN INSTALL_VOICE=$INSTALL_VOICE /opt/venv/bin/python - <<'PY'
+import os, subprocess, tomllib
+project = tomllib.load(open("pyproject.toml", "rb"))["project"]
+deps = list(project["dependencies"])
+if os.environ.get("INSTALL_VOICE") == "true":
+    deps += project["optional-dependencies"]["voice"]
 subprocess.check_call(["/opt/venv/bin/pip", "install", *deps])
 PY
 

@@ -36,7 +36,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.12", cache: pip, cache-dependency-path: backend/pyproject.toml }
-      - run: python -m pip install --upgrade pip && pip install -e ".[dev]" pip-audit
+      - run: python -m pip install --upgrade pip && pip install -e ".[dev,voice]" pip-audit
       - name: Lint
         run: ruff check app tests alembic && ruff format --check app tests
       - name: Type check
@@ -70,6 +70,13 @@ jobs:
         run: |
           docker build -t kokila-api:ci backend
           docker build -t kokila-web:ci frontend
+          docker build --build-arg INSTALL_VOICE=true -t kokila-voice:ci backend
+      - name: Smoke test voice service image
+        run: |
+          docker run -d --name voice-smoke -p 8010:8010 kokila-voice:ci uvicorn app.voice_engine.runtime:app --host 0.0.0.0 --port 8010
+          for i in $(seq 1 30); do curl -fsS http://localhost:8010/health && break; sleep 2; done
+          curl -fsS http://localhost:8010/health | grep -q not_configured
+          docker rm -f voice-smoke
       - name: Smoke test stack
         run: |
           cp .env.example .env
