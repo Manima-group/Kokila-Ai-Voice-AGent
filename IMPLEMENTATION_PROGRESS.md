@@ -96,5 +96,9 @@ PostgreSQL RLS · MFA + password reset · pgvector RAG and feedback review · vi
 - New provider `kokila`: Plivo (India region) + `voice` service (Pipecat 1.17, Sarvam Saaras v4 / Bulbul v3, Sarvam or OpenAI LLM).
 - API: `/api/v1/voice-engine/plivo/{answer,hangup,transfer}` with Signature V3; engine events signed into `/webhooks/kokila` pipeline.
 - Verified: 15 engine tests + 4 runtime tests (pipeline construction for all 7 languages), full backend suite, ruff, mypy, pip-audit, compose config (dev + prod).
-- Not verified: a live phone call (needs Plivo India account with KYC and a Sarvam key); `voice` Docker image build (Docker Hub unreachable from the build sandbox; CI installs the same extras).
+- Not verified: a live phone call (needs Plivo India account with KYC and a Sarvam key). The `voice` image is built, started and health-checked in CI. Merged as PR #6.
 - Next: live call test with Manima's accounts; then phase 2 (WhatsApp during/after calls), phase 3 (Google Sheets lead source, HubSpot/Zoho).
+
+## 2026-12-03 — Retell error detail
+- Provider sync errors now include Retell's own reason (HTML stripped, any `key_…` masked, 200 chars max) plus a plain hint for 401/402/403/422, so "Retell API error 403" on the agent page says why.
+- Tests: `tests/test_retell_errors.py` (5). Full suite passes locally.
