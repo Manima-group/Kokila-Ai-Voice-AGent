@@ -132,7 +132,16 @@ def get_contact(contact_id: uuid.UUID, ctx: TenantContext = Depends(require("con
     timeline = [
         {"type": "call", "at": x.created_at.isoformat(), "id": str(x.id), "status": x.status, "outcome": x.outcome, "direction": x.direction} for x in calls
     ]
-    timeline += [{"type": a.kind, "at": a.created_at.isoformat(), "body": a.body, "due_at": a.due_at.isoformat() if a.due_at else None} for a in acts]
+    timeline += [
+        {
+            "type": a.kind,
+            "at": a.created_at.isoformat(),
+            "body": a.body,
+            "due_at": a.due_at.isoformat() if a.due_at else None,
+            "call_id": str(a.call_id) if a.call_id else None,
+        }
+        for a in acts
+    ]
     timeline.sort(key=lambda e: e["at"] or "", reverse=True)
     return {
         **ContactOut.model_validate(c).model_dump(mode="json"),

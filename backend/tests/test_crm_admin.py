@@ -161,3 +161,18 @@ def test_analytics_real_data(client, db):
     perf = client.get("/api/v1/analytics/agents", headers=h).json()
     assert perf[0]["calls"] == 1 and perf[0]["positive_outcomes"] == 1
     assert db.scalar(select(Call.id).where(Call.provider_call_id == "r1"))
+
+
+def test_timeline_call_entries_always_link_to_a_call(client, db):
+    from tests.conftest import grant_plan, make_published_agent
+
+    h, tid, _ = register(client)
+    grant_plan(db, tid)
+    agent = make_published_agent(client, h)
+    r = client.post("/api/v1/calls/simulate", json={"agent_id": agent["id"], "caller_number": "+919845066666", "outcome": "interested"}, headers=h)
+    assert r.status_code == 200, r.text
+    contact = client.get("/api/v1/contacts?q=9845066666", headers=h).json()["items"][0]
+    timeline = client.get(f"/api/v1/contacts/{contact['id']}", headers=h).json()["timeline"]
+    calls = [e for e in timeline if e["type"] == "call"]
+    assert calls and all(e.get("id") or e.get("call_id") for e in calls)
+    assert any(e.get("call_id") for e in calls)  # the lead's call summary links to its call
