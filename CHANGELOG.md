@@ -13,7 +13,6 @@
     existing webhook store.
   - `docker compose --profile voice`, Caddy `/ws/*` route, `/ready` lists missing engine settings.
   - Guide: `docs/KOKILA_VOICE_INDIA.md`.
-- Retell sync errors show Retell's own reason (0.4.1).
 ### Changed
 - Agent spec building moved to `app/agents/spec.py` (shared by publish and the voice service).
 - Tool execution is shared by Retell tool webhooks and Kokila Voice (`run_tool`).
