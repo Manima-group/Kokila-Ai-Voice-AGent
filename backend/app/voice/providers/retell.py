@@ -1,5 +1,6 @@
 """Retell AI adapter built on the official retell-sdk. Live verification requires a Retell account (pending)."""
 
+import re
 from datetime import UTC, datetime
 from typing import Any
 
@@ -21,6 +22,29 @@ RETELL_LANGS = {"en": "en-IN", "hi": "hi-IN", "ta": "ta-IN", "kn": "kn-IN", "mr"
 
 def _ts(ms: Any) -> datetime | None:
     return datetime.fromtimestamp(ms / 1000, tz=UTC) if isinstance(ms, int | float) else None
+
+
+_STATUS_HINTS = {
+    401: "check RETELL_API_KEY: it is missing, mistyped or deleted",
+    402: "Retell account has no credit or billing is not set up",
+    403: "Retell refused this key or account: check the key is active in Retell > Settings > API Keys and the account is verified",
+    422: "Retell rejected a field value, e.g. an unknown voice_id",
+}
+
+
+def _error_detail(exc: Any, limit: int = 200) -> str:
+    """Short, safe reason text from a Retell error body (never the request or the API key)."""
+    body = getattr(exc, "body", None)
+    text = ""
+    if isinstance(body, dict):
+        err = body.get("error")
+        text = str(body.get("message") or (err.get("message") if isinstance(err, dict) else err) or "")
+    elif isinstance(body, str):
+        text = body
+    text = re.sub(r"<[^>]+>", " ", text)  # an HTML error page from a proxy or firewall
+    text = re.sub(r"\bkey_[A-Za-z0-9]+", "key_***", text)
+    text = " ".join(text.split())
+    return text[:limit]
 
 
 def normalize_retell_payload(payload: dict, provider: str = "retell") -> NormalizedEvent:
@@ -111,7 +135,12 @@ class RetellProvider(VoiceProvider):
         try:
             return fn(*a, **kw)
         except retell.APIStatusError as exc:
-            raise ProviderError(f"Retell API error {exc.status_code}", retryable=exc.status_code >= 500) from exc
+            detail = _error_detail(exc)
+            msg = f"Retell API error {exc.status_code}" + (f": {detail}" if detail else "")
+            hint = _STATUS_HINTS.get(exc.status_code)
+            if hint:
+                msg += f" ({hint})"
+            raise ProviderError(msg, retryable=exc.status_code >= 500) from exc
         except retell.APIConnectionError as exc:
             raise ProviderError("Retell connection error") from exc
 

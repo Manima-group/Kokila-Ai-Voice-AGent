@@ -91,3 +91,7 @@ PostgreSQL RLS · MFA + password reset · pgvector RAG and feedback review · vi
 1. Decide between `main` (V5 foundation) and `feature/unified-platform`, or merge features across.
 2. Provide LLM provider + model + key and an ERPNext test site → run live verification and record here.
 3. Implement RLS, MFA/password reset, pgvector knowledge retrieval, then the remaining v5.0 modules in traceability order.
+
+## 2026-12-03 — Retell error detail
+- Provider sync errors now include Retell's own reason (HTML stripped, any `key_…` masked, 200 chars max) plus a plain hint for 401/402/403/422, so "Retell API error 403" on the agent page says why.
+- Tests: `tests/test_retell_errors.py` (5). Full suite passes locally.
