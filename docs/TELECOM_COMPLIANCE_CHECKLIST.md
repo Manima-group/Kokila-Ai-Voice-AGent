@@ -7,6 +7,8 @@
 - Promotional calls must use the **140 series**; transactional and service calls must use the **1600 series**; ordinary 10-digit numbers must not be used for telemarketing.
 - Consent given for completing an ongoing transaction is valid for **7 days** only.
 - Calls to prospective customers are treated as promotional.
+- Service/transactional calls from non-BFSI sectors use the **1601** series (1600 is for BFSI).
+- Voice AI SIP and media for Indian numbers must terminate on infrastructure in India (Plivo India guidance, Dec 2026).
 
 ## Platform controls in Kokila
 - [x] Outbound requires a granted, purpose-matched, unexpired voice consent with evidence (`contact_consents`).
@@ -21,6 +23,7 @@
 - [x] Retries bounded (max 5 attempts, minimum 15-minute delay); customer-requested call-backs limited to 2 per contact and 30 days ahead, still inside the legal window.
 - [x] Never call twice: numbers already reached by another campaign are skipped for `dedupe_days` (default 30); one instant-lead queue never re-queues the same number.
 - [x] Pacing (max dials per minute) and auto-pause on consecutive carrier rejections protect caller-ID reputation.
+- [x] Kokila Voice (`VOICE_PROVIDER=kokila`) uses a Plivo India-region account, so the carrier side of every call stays in India; the `voice` service must also be hosted in India (see docs/KOKILA_VOICE_INDIA.md).
 - [x] Instant leads are only dialled when the enquiry carries `consent: true`; consent wording, time, IP and enquiry id are stored as evidence. Meta lead forms rely on the tenant's form disclaimer, which must match the recorded wording.
 
 ## Operator / tenant obligations (outside the code)
@@ -28,5 +31,5 @@
 - [ ] Caller-ID numbers provisioned in the correct series with the voice/SIP provider and mapped to the tenant.
 - [ ] NCPR/DND scrubbing process agreed with the access provider (Kokila has no direct NCPR integration; import scrubbed numbers as `dnd` suppression).
 - [ ] Recording disclosure and DPDP Act notice scripts approved by counsel.
-- [ ] Retell (or SIP) carrier terms permit Indian termination for the intended traffic type.
+- [ ] Retell (or SIP) carrier terms permit Indian termination for the intended traffic type. With Kokila Voice: Plivo India account, KYC complete, voice service deployed in an Indian region.
 - [ ] Complaint-handling and grievance-officer contact published.

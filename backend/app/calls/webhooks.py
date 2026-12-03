@@ -29,7 +29,7 @@ from app.voice.registry import get_provider
 log = logging.getLogger("kokila.webhooks")
 router = APIRouter(prefix="/webhooks", tags=["webhooks"], dependencies=[Depends(webhook_rate_limit)])
 SIG_HEADER = "x-retell-signature"
-VOICE_PROVIDERS = ("retell", "mock")
+VOICE_PROVIDERS = ("retell", "mock", "kokila")
 
 
 def _provider_for(db: Session, provider: str, account_id: uuid.UUID | None) -> tuple[VoiceProvider, str]:
@@ -172,6 +172,11 @@ def process_stored_event(db: Session, event_id: uuid.UUID) -> str:
         return "failed"
 
 
+def receive(provider_name: str, account_id: uuid.UUID | None, raw: bytes, signature: str | None) -> dict:
+    """Verify, store durably, dedupe and apply one provider event (or answer a call_inbound)."""
+    return _receive(provider_name, account_id, raw, signature)
+
+
 def _receive(provider_name: str, account_id: uuid.UUID | None, raw: bytes, signature: str | None) -> dict:
     with SessionLocal() as db:
         provider, route_key = _provider_for(db, provider_name, account_id)
@@ -204,21 +209,25 @@ async def provider_account_webhook(provider: str, account_id: uuid.UUID, request
     return await run_in_threadpool(_receive, provider, account_id, raw, request.headers.get(SIG_HEADER))
 
 
+def run_tool(db: Session, provider_name: str, provider: VoiceProvider, route_key: str, call_obj: object, tool: str, args: object) -> dict:
+    """Execute an agent tool for a verified call payload (shared by Retell tool webhooks and Kokila Voice)."""
+    if not isinstance(call_obj, dict):
+        raise AppError("Missing call", code="malformed_payload")
+    ev = provider.normalize_event({"event": "tool_call", "call": call_obj})
+    try:
+        call = ensure_call(db, provider_name, route_key, ev, is_mock=provider_name == "mock")
+    except EventRejected as exc:
+        raise AppError(str(exc), code="unknown_call", status_code=404)
+    result = execute_tool(db, call, tool, args if isinstance(args, dict) else {})
+    db.commit()
+    return result
+
+
 def _tool(provider_name: str, tool: str, raw: bytes, signature: str | None) -> dict:
     with SessionLocal() as db:
         provider, route_key = _provider_for(db, provider_name, None)
         payload = _verified_payload(provider, raw, signature)
-        call_obj = payload.get("call")
-        if not isinstance(call_obj, dict):
-            raise AppError("Missing call", code="malformed_payload")
-        ev = provider.normalize_event({"event": "tool_call", "call": call_obj})
-        try:
-            call = ensure_call(db, provider_name, route_key, ev, is_mock=provider_name == "mock")
-        except EventRejected as exc:
-            raise AppError(str(exc), code="unknown_call", status_code=404)
-        result = execute_tool(db, call, tool, payload.get("args") or {})
-        db.commit()
-        return result
+        return run_tool(db, provider_name, provider, route_key, payload.get("call"), tool, payload.get("args") or {})
 
 
 @router.post("/{provider}/tools/{tool}")

@@ -59,8 +59,11 @@ def test_refresh_rotation_and_reuse_detection(client):
     assert r.status_code == 200
     new = client.cookies.get("kokila_refresh")
     assert new and new != old
+    # Replace the jar instead of overwriting one cookie: httpx and httpx2 resolve duplicate names differently.
+    client.cookies.clear()
     client.cookies.set("kokila_refresh", old, path="/api/v1/auth")
     assert client.post("/api/v1/auth/refresh").status_code == 401  # reuse of rotated token
+    client.cookies.clear()
     client.cookies.set("kokila_refresh", new, path="/api/v1/auth")
     assert client.post("/api/v1/auth/refresh").status_code == 401  # whole family revoked
 

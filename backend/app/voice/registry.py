@@ -13,7 +13,7 @@ def _mock() -> MockVoiceProvider:
 
 
 def get_provider(name: str | None = None, api_key: str | None = None) -> VoiceProvider:
-    """Return the provider adapter. `api_key` selects tenant-scoped Retell credentials."""
+    """Return the provider adapter. `api_key` selects tenant-scoped Retell credentials (Kokila Voice is platform-only)."""
     name = name or get_settings().voice_provider
     if name in _overrides:
         return _overrides[name]
@@ -25,6 +25,10 @@ def get_provider(name: str | None = None, api_key: str | None = None) -> VoicePr
         from app.voice.providers.retell import RetellProvider
 
         return RetellProvider(api_key or get_settings().retell_api_key)
+    if name == "kokila":
+        from app.voice.providers.kokila import KokilaVoiceProvider
+
+        return KokilaVoiceProvider()
     raise ValueError(f"Unknown provider {name}")
 
 

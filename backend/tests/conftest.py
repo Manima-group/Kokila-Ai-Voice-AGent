@@ -143,3 +143,58 @@ def mock_provider():
 def post_signed(client, path, payload):
     body, sig = mock_provider().signed(payload)
     return client.post(path, content=body, headers={"x-retell-signature": sig, "content-type": "application/json"})
+
+
+# ---- Kokila Voice (India engine) ---------------------------------------------------------------------------------
+import json  # noqa: E402
+
+import httpx  # noqa: E402
+
+PLIVO_TOKEN = "plivo-test-auth-token"
+
+
+class FakePlivo:
+    def __init__(self):
+        self.requests: list[httpx.Request] = []
+        self.fail_calls = False
+        self.apps: list[dict] = []
+
+    def handler(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(request)
+        path = request.url.path
+        body = json.loads(request.content) if request.content else {}
+        if path.endswith("/Call/") and request.method == "POST":
+            if self.fail_calls:
+                return httpx.Response(400, json={"error": "invalid destination number"})
+            return httpx.Response(201, json={"message": "call fired", "request_uuid": f"req-{uuid.uuid4().hex[:8]}", "api_id": "x"})
+        if path.endswith("/Application/") and request.method == "GET":
+            return httpx.Response(200, json={"meta": {"next": None}, "objects": self.apps})
+        if path.endswith("/Application/") and request.method == "POST":
+            self.apps.append({"app_id": "app-1", "app_name": body["app_name"], "answer_url": body["answer_url"], "hangup_url": body["hangup_url"]})
+            return httpx.Response(201, json={"message": "created", "app_id": "app-1", "api_id": "x"})
+        return httpx.Response(202, json={"message": "changed", "api_id": "x"})
+
+
+@pytest.fixture
+def kokila(monkeypatch):
+    from app.core.config import get_settings
+
+    s = get_settings()
+    for k, v in {
+        "voice_provider": "kokila",
+        "plivo_auth_id": "MAPLIVOTEST",
+        "plivo_auth_token": PLIVO_TOKEN,
+        "sarvam_api_key": "sarvam-test",
+        "voice_engine_secret": "engine-secret-0123456789-abcdefghijklmnop",
+        "voice_engine_ws_url": "wss://voice.example.com",
+    }.items():
+        monkeypatch.setattr(s, k, v)
+    fake = FakePlivo()
+    import app.voice.providers.kokila as kv
+    from app.voice_engine import plivo, state
+
+    monkeypatch.setattr(kv, "PlivoClient", lambda *a, **kw: plivo.PlivoClient(*a, transport=httpx.MockTransport(fake.handler)))
+    r = state.get_redis()
+    for key in r.scan_iter("kv:*"):
+        r.delete(key)
+    return fake
