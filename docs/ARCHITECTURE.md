@@ -15,7 +15,7 @@
   Kokila Connect: connector registry, encrypted connections, adapters (ERPNext, Manima Hub), metric catalog
                                    │
        PostgreSQL 16 (authoritative, one Alembic graph) · Redis (broker, rate limits) · Celery worker + beat
-       External: Retell (voice), OpenAI/Anthropic (LLM, explicit model), ERPNext/Manima Hub, Google, Razorpay
+       External: Retell or Kokila Voice (Plivo India + Sarvam, via the `voice` service) for calls, OpenAI/Anthropic (LLM, explicit model), ERPNext/Manima Hub, Google, Razorpay
 ```
 
 ## Decisions (from the owner's 27 Nov 2026 amendment, overriding v5.0 where they conflict)

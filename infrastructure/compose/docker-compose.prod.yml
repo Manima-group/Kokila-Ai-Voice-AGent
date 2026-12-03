@@ -14,6 +14,9 @@ services:
     environment: { ENVIRONMENT: production, COOKIE_SECURE: "true" }
   migrate:
     environment: { ENVIRONMENT: production, COOKIE_SECURE: "true" }
+  voice:
+    ports: !reset []
+    environment: { ENVIRONMENT: production, COOKIE_SECURE: "true" }
   web:
     ports: !reset []
   caddy:

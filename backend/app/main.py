@@ -36,6 +36,7 @@ from app.leadsources.router import router as lead_sources_router
 from app.platform.router import router as platform_router
 from app.telephony.router import router as telephony_router
 from app.tenants.router import router as tenants_router
+from app.voice_engine.router import router as voice_engine_router
 from app.workspace.router import router as workspace_router
 
 settings = get_settings()
@@ -97,6 +98,7 @@ for r in (
     admin_router,
     billing_webhook_router,
     voice_webhook_router,
+    voice_engine_router,
     platform_router,
     connect_router,
     assistant_router,
@@ -124,4 +126,7 @@ def ready() -> JSONResponse:
     except Exception:  # noqa: BLE001
         checks["redis"] = "unavailable"
     ok = all(v == "ok" for v in checks.values())
-    return JSONResponse(status_code=200 if ok else 503, content={"status": "ready" if ok else "not_ready", **checks, "voice_provider": settings.voice_provider})
+    content: dict[str, object] = {"status": "ready" if ok else "not_ready", **checks, "voice_provider": settings.voice_provider}
+    if settings.voice_provider == "kokila":
+        content["voice_engine_missing"] = settings.voice_engine_missing()  # setting names only, never values
+    return JSONResponse(status_code=200 if ok else 503, content=content)

@@ -9449,6 +9449,140 @@
     }
    }
   },
+  "/api/v1/voice-engine/plivo/answer": {
+   "post": {
+    "tags": [
+     "voice-engine"
+    ],
+    "summary": "Answer",
+    "operationId": "answer_api_v1_voice_engine_plivo_answer_post",
+    "parameters": [
+     {
+      "name": "cid",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Cid"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/voice-engine/plivo/hangup": {
+   "post": {
+    "tags": [
+     "voice-engine"
+    ],
+    "summary": "Hangup",
+    "operationId": "hangup_api_v1_voice_engine_plivo_hangup_post",
+    "parameters": [
+     {
+      "name": "cid",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Cid"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/voice-engine/plivo/transfer": {
+   "post": {
+    "tags": [
+     "voice-engine"
+    ],
+    "summary": "Transfer",
+    "operationId": "transfer_api_v1_voice_engine_plivo_transfer_post",
+    "parameters": [
+     {
+      "name": "cid",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Cid"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/me/capabilities": {
    "get": {
     "tags": [

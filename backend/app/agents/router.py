@@ -8,13 +8,12 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.agents.models import Agent, AgentVersion, KnowledgeDocument, KnowledgeSource
+from app.agents.spec import build_agent_spec
 from app.agents.templates import (
     LANGUAGES,
     TEMPLATES,
     TOOLS,
-    build_system_prompt,
     looks_like_injection,
-    post_call_fields,
 )
 from app.audit.service import audit_ctx
 from app.auth.deps import TenantContext, get_owned, require, require_capability
@@ -25,7 +24,7 @@ from app.core.phone import normalize_e164
 from app.db.session import get_db
 from app.platform.registry import PRODUCT_CALLING_AGENT
 from app.schemas.common import ORM
-from app.voice.base import AgentSpec, ProviderAgentRef, ProviderError, UnsupportedCapability
+from app.voice.base import ProviderAgentRef, ProviderError, UnsupportedCapability
 from app.voice.registry import get_provider
 
 router = APIRouter(prefix="/agents", tags=["agents"], dependencies=[Depends(require_capability(PRODUCT_CALLING_AGENT, "voice.agents"))])
@@ -256,35 +255,6 @@ def new_version(agent_id: uuid.UUID, config: AgentConfig, ctx: TenantContext = D
     return v
 
 
-def _tools_payload(config: dict, provider: str) -> list[dict]:
-    base = get_settings().public_base_url.rstrip("/")
-    tools: list[dict] = [{"type": "end_call", "name": "end_call", "description": "End the call politely."}]
-    for name in config.get("allowed_tools", []):
-        t = TOOLS[name]
-        tools.append(
-            {
-                "type": "custom",
-                "name": name,
-                "description": t["description"],
-                "parameters": t["parameters"],
-                "url": f"{base}/api/v1/webhooks/{provider}/tools/{name}",
-                "speak_during_execution": False,
-                "speak_after_execution": True,
-            }
-        )
-    transfer = (config.get("escalation") or {}).get("transfer_number")
-    if transfer:
-        tools.append(
-            {
-                "type": "transfer_call",
-                "name": "transfer_to_human",
-                "description": "Transfer to a human operator.",
-                "transfer_destination": {"type": "predefined", "number": transfer},
-            }
-        )
-    return tools
-
-
 @router.post("/{agent_id}/versions/{version}/publish", response_model=AgentOut)
 def publish(agent_id: uuid.UUID, version: int, ctx: TenantContext = Depends(require("agents:publish")), db: Session = Depends(get_db)):
     agent = get_owned(db, Agent, agent_id, ctx)
@@ -292,32 +262,9 @@ def publish(agent_id: uuid.UUID, version: int, ctx: TenantContext = Depends(requ
     if not v:
         raise AppError("Version not found", code="not_found", status_code=404)
     cfg = AgentConfig.model_validate(v.config).model_dump()
-    knowledge = [
-        (d.title, d.content)
-        for d in db.scalars(
-            select(KnowledgeDocument)
-            .join(KnowledgeSource, KnowledgeSource.id == KnowledgeDocument.source_id)
-            .where(
-                KnowledgeSource.agent_id == agent.id,
-                KnowledgeDocument.tenant_id == ctx.tenant_id,
-                KnowledgeDocument.status == "active",
-                KnowledgeDocument.flagged_injection.is_(False),
-            )
-        )
-    ]
-    spec = AgentSpec(
-        name=f"{ctx.tenant.slug}:{agent.name}",
-        system_prompt=build_system_prompt(ctx.tenant.name, cfg, knowledge),
-        greeting=cfg["greeting"],
-        language=cfg["languages"][0],
-        voice_id=cfg["voice_id"],
-        tools=_tools_payload(cfg, agent.provider),
-        webhook_url=f"{get_settings().public_base_url.rstrip('/')}/api/v1/webhooks/{agent.provider}",
-        post_call_fields=post_call_fields(cfg),
-        max_call_seconds=cfg["max_call_seconds"],
-    )
-    provider = get_provider(agent.provider)
+    spec = build_agent_spec(db, ctx.tenant, agent, cfg)
     try:
+        provider = get_provider(agent.provider)
         if agent.provider_agent_id:
             provider.update_agent(ProviderAgentRef(agent.provider_agent_id, agent.provider_llm_id), spec)
         else:

@@ -10,6 +10,10 @@ Connections are **read-only by default**, stored encrypted, and marked **Connect
 | n8n | Implemented (signed webhooks) | HMAC secret | Receives Kokila events |
 | Zoho CRM, Tally, Salesforce, SAP, Dynamics, Gmail, Outlook, WhatsApp, Teams, Slack | **Planned** | — | Not yet implemented; need vendor sandbox accounts |
 
+## Voice providers
+- **Retell:** `VOICE_PROVIDER=retell`, `RETELL_API_KEY`. Agents sync to Retell; numbers are Retell numbers or imported SIP numbers.
+- **Kokila Voice (India):** `VOICE_PROVIDER=kokila` with Plivo India and Sarvam. Setup, call flow and security: [KOKILA_VOICE_INDIA.md](KOKILA_VOICE_INDIA.md).
+
 ## ERPNext
 1. In ERPNext create a user with read access to Sales Invoice, Company and Bin (a reporting role). Open the user → **API Access → Generate Keys**.
 2. Kokila → **Integrations → ERPNext → Connect**: site URL (`https://erp.example.com`), API key, API secret → **Save and test**.

@@ -9,7 +9,7 @@ Base path `/api/v1`. Swagger UI: `GET /api/docs`. Machine-readable spec: `docs/o
 - **Entitlements:** product/feature routes return `403 capability_disabled` when the organization is not licensed, `402 subscription_inactive` when the subscription lapsed. `GET /me/capabilities` lists effective capabilities.
 - **Errors:** `{"error": {"code", "message"}}`; foreign resources return 404.
 - **Pagination:** `limit`/`offset` (max 200) → `{items,total,limit,offset}`.
-- **Webhooks in:** `/webhooks/retell[/accounts/{id}]`, `/webhooks/retell/tools/{tool}`, `/webhooks/razorpay` (signature required). **Out:** `X-Kokila-Signature: sha256=HMAC(secret, ts + '.' + body)`.
+- **Webhooks in:** `/webhooks/retell[/accounts/{id}]`, `/webhooks/retell/tools/{tool}`, `/webhooks/kokila` (engine events, signed with `VOICE_ENGINE_SECRET`), `/voice-engine/plivo/{answer,hangup,transfer}` (Plivo Signature V3), `/webhooks/razorpay` (signature required). **Out:** `X-Kokila-Signature: sha256=HMAC(secret, ts + '.' + body)`.
 
 ## Key flows
 
@@ -30,7 +30,7 @@ curl -X PATCH $API/api/v1/admin/tenants/$TENANT/capabilities -H "Authorization: 
   -d '{"changes":[{"key":"product.calling_agent","enabled":false}],"expected_revision":1,"reason":"Assistant-only contract"}'
 ```
 
-## Endpoints (186 operations)
+## Endpoints (189 operations)
 
 
 ### admin
@@ -325,6 +325,14 @@ curl -X PATCH $API/api/v1/admin/tenants/$TENANT/capabilities -H "Authorization: 
 | PATCH | `/api/v1/phone-numbers/{number_id}` | Update Number |
 | GET | `/api/v1/provider-accounts` | List Accounts |
 | POST | `/api/v1/provider-accounts` | Add Account |
+
+### voice-engine
+
+| Method | Path | Summary |
+|---|---|---|
+| POST | `/api/v1/voice-engine/plivo/answer` | Answer |
+| POST | `/api/v1/voice-engine/plivo/hangup` | Hangup |
+| POST | `/api/v1/voice-engine/plivo/transfer` | Transfer |
 
 ### webhooks
 

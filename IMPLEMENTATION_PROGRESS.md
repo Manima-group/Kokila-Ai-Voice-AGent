@@ -91,3 +91,10 @@ PostgreSQL RLS · MFA + password reset · pgvector RAG and feedback review · vi
 1. Decide between `main` (V5 foundation) and `feature/unified-platform`, or merge features across.
 2. Provide LLM provider + model + key and an ERPNext test site → run live verification and record here.
 3. Implement RLS, MFA/password reset, pgvector knowledge retrieval, then the remaining v5.0 modules in traceability order.
+
+## 2026-12-03 — Phase: Kokila Voice (India engine), branch `feature/india-voice-engine`
+- New provider `kokila`: Plivo (India region) + `voice` service (Pipecat 1.17, Sarvam Saaras v4 / Bulbul v3, Sarvam or OpenAI LLM).
+- API: `/api/v1/voice-engine/plivo/{answer,hangup,transfer}` with Signature V3; engine events signed into `/webhooks/kokila` pipeline.
+- Verified: 15 engine tests + 4 runtime tests (pipeline construction for all 7 languages), full backend suite, ruff, mypy, pip-audit, compose config (dev + prod).
+- Not verified: a live phone call (needs Plivo India account with KYC and a Sarvam key); `voice` Docker image build (Docker Hub unreachable from the build sandbox; CI installs the same extras).
+- Next: live call test with Manima's accounts; then phase 2 (WhatsApp during/after calls), phase 3 (Google Sheets lead source, HubSpot/Zoho).
