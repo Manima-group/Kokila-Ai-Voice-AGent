@@ -16,7 +16,7 @@ type Detail = Contact & {
   consents: Consent[];
   suppressed: boolean;
   suppression_reason: string | null;
-  timeline: { type: string; at: string; id?: string; status?: string; outcome?: string; body?: string; direction?: string }[];
+  timeline: { type: string; at: string; id?: string; call_id?: string | null; status?: string; outcome?: string; body?: string; direction?: string }[];
 };
 
 export default function ContactDetail() {
@@ -64,8 +64,10 @@ export default function ContactDetail() {
               {c.timeline.map((e, i) => (
                 <li key={i} className="text-sm">
                   <div className="text-xs text-muted">{fmtDate(e.at)} · {e.type}</div>
-                  {e.type === "call" ? (
+                  {e.type === "call" && e.id ? (
                     <Link className="text-brand-700 hover:underline" href={`/calling-agent/calls/${e.id}`}>{e.direction} call — {e.status}{e.outcome ? ` (${e.outcome})` : ""}</Link>
+                  ) : e.call_id ? (
+                    <Link className="text-brand-700 hover:underline" href={`/calling-agent/calls/${e.call_id}`}>{e.body}</Link>
                   ) : <div>{e.body}</div>}
                 </li>
               ))}
