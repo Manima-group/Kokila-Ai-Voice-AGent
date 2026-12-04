@@ -117,6 +117,11 @@ class Settings(BaseSettings):
         return bool(self.razorpay_key_id and self.razorpay_key_secret and self.razorpay_webhook_secret)
 
     @property
+    def payments_configured(self) -> bool:
+        """Checkout works with the key pair alone; the webhook secret is only needed for the webhook endpoint."""
+        return bool(self.razorpay_key_id and self.razorpay_key_secret)
+
+    @property
     def google_configured(self) -> bool:
         return bool(self.google_client_id and self.google_client_secret)
 

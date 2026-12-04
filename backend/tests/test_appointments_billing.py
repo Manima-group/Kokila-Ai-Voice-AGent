@@ -6,6 +6,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
+import pytest
 import razorpay
 from sqlalchemy import select
 
@@ -261,3 +262,96 @@ def test_billing_not_configured_is_explicit(client, monkeypatch):
     monkeypatch.setattr(get_settings(), "razorpay_key_id", "")
     r = client.post("/api/v1/billing/checkout", json={"plan_code": "trial"}, headers=h)
     assert r.status_code == 404  # trial is free / not purchasable
+
+
+class FakePayments:
+    status = "captured"
+    amount: int | None = None
+
+    def fetch(self, payment_id):
+        return {"id": payment_id, "order_id": FakePayments.order_id, "status": FakePayments.status, "amount": FakePayments.amount}
+
+
+class FakeRzpConfirm(FakeRzp):
+    def __init__(self):
+        super().__init__()
+        self.payment = FakePayments()
+
+
+def _credits_order(client, db):
+    from app.tenants.models import Tenant
+
+    h, tid, _ = register(client)
+    db.get(Tenant, uuid.UUID(tid)).billing_mode = "prepaid"
+    db.commit()
+    return h, client.post("/api/v1/billing/credits/topup", json={"amount_minor": 50_000}, headers=h).json()
+
+
+def _verify(client, h, order_id, pay_id, secret="test_key_secret"):
+    sig = _sign(secret, f"{order_id}|{pay_id}")
+    return client.post("/api/v1/billing/verify", json={"razorpay_order_id": order_id, "razorpay_payment_id": pay_id, "razorpay_signature": sig}, headers=h)
+
+
+def test_verify_confirms_captured_payment_with_razorpay_once(client, db):
+    billing_router.set_client_factory(FakeRzpConfirm)
+    try:
+        h, order = _credits_order(client, db)
+        FakePayments.order_id, FakePayments.status, FakePayments.amount = order["order_id"], "captured", order["amount_minor"]
+        r = _verify(client, h, order["order_id"], "pay_OK1")
+        assert r.status_code == 200 and r.json()["status"] == "captured"
+        assert client.get("/api/v1/billing/credits", headers=h).json()["balance_minor"] == 50_000
+        # repeat verify + the webhook arriving later never credit twice
+        assert _verify(client, h, order["order_id"], "pay_OK1").json()["status"] == "captured"
+        event = {
+            "event": "payment.captured",
+            "payload": {"payment": {"entity": {"id": "pay_OK1", "order_id": order["order_id"], "amount": order["amount_minor"]}}},
+        }
+        assert _webhook(client, event, "evt_once").json()["status"] == "processed"
+        assert client.get("/api/v1/billing/credits", headers=h).json()["balance_minor"] == 50_000
+        assert client.get("/api/v1/billing/invoices", headers=h).json()["total"] == 1
+    finally:
+        billing_router.set_client_factory(None)
+
+
+@pytest.mark.parametrize(("status", "amount_delta", "order_override"), [("authorized", 0, None), ("captured", -1, None), ("captured", 0, "order_other")])
+def test_verify_does_not_activate_unconfirmed_payments(client, db, status, amount_delta, order_override):
+    billing_router.set_client_factory(FakeRzpConfirm)
+    try:
+        h, order = _credits_order(client, db)
+        FakePayments.order_id = order_override or order["order_id"]
+        FakePayments.status, FakePayments.amount = status, order["amount_minor"] + amount_delta
+        r = _verify(client, h, order["order_id"], "pay_X")
+        assert r.status_code == 200 and r.json()["status"] == "client_verified"
+        assert client.get("/api/v1/billing/credits", headers=h).json()["balance_minor"] == 0
+        assert _verify(client, h, order["order_id"], "pay_X", secret="wrong").status_code == 400
+    finally:
+        billing_router.set_client_factory(None)
+
+
+def test_order_creation_errors_and_minimum(client, db, monkeypatch):
+    from app.core.config import get_settings
+    from app.core.errors import AppError, ServiceUnavailable
+
+    class AuthFailOrders:
+        def create(self, data):
+            raise razorpay.errors.BadRequestError("Authentication failed")
+
+    class AuthFail:
+        order = AuthFailOrders()
+
+    billing_router.set_client_factory(AuthFail)
+    try:
+        with pytest.raises(AppError) as e:
+            billing_router.create_order(59_000, "INR", "r1", {})
+        assert e.value.status_code == 502 and e.value.code == "payment_provider_auth"
+        with pytest.raises(AppError) as e:
+            billing_router.create_order(99, "INR", "r2", {})
+        assert e.value.status_code == 422
+    finally:
+        billing_router.set_client_factory(None)
+    s = get_settings()
+    monkeypatch.setattr(s, "razorpay_webhook_secret", "")
+    assert s.payments_configured and not s.billing_configured  # checkout needs only the key pair
+    monkeypatch.setattr(s, "razorpay_key_secret", "")
+    with pytest.raises(ServiceUnavailable):
+        billing_router.razorpay_client()

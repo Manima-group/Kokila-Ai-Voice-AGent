@@ -13,10 +13,38 @@ type Sub = { status: string; plan: Plan; minutes_used: number; minutes_included:
 type Payment = { id: string; razorpay_order_id: string; amount_minor: number; status: string; created_at: string };
 type Invoice = { id: string; number: string; total_minor: number; tax_minor: number; status: string; period_start: string; period_end: string; created_at: string };
 
+type RazorpayInstance = { open: () => void; on: (event: "payment.failed", cb: (resp: { error?: { description?: string; reason?: string } }) => void) => void };
+
 declare global {
   interface Window {
-    Razorpay?: new (opts: Record<string, unknown>) => { open: () => void };
+    Razorpay?: new (opts: Record<string, unknown>) => RazorpayInstance;
   }
+}
+
+type Order = { order_id: string; amount_minor: number; currency: string; key_id: string };
+type Verified = { status: string; message: string };
+
+/** Open Razorpay Standard Checkout for an order created by our API, then verify the signature server-side. */
+async function openCheckout(
+  order: Order,
+  description: string,
+  done: { onVerified: (r: Verified) => void; onCancel: () => void; onError: (e: unknown) => void },
+): Promise<void> {
+  await loadCheckout();
+  const rzp = new window.Razorpay!({
+    key: order.key_id, amount: order.amount_minor, currency: order.currency, order_id: order.order_id, name: "Kokila", description,
+    theme: { color: "#ea580c" },
+    modal: { ondismiss: done.onCancel },
+    handler: async (resp: Record<string, string>) => {
+      try {
+        done.onVerified(await api<Verified>("/billing/verify", { method: "POST", body: resp }));
+      } catch (e) {
+        done.onError(e);
+      }
+    },
+  });
+  rzp.on("payment.failed", (resp) => done.onError(new Error(`Payment failed: ${resp.error?.description || resp.error?.reason || "please try again"}`)));
+  rzp.open();
 }
 
 function loadCheckout(): Promise<void> {
@@ -66,17 +94,15 @@ function CreditsPanel({ onMessage }: { onMessage: (m: string) => void }) {
   const topup = async () => {
     setError(null);
     try {
-      const order = await api<{ order_id: string; amount_minor: number; currency: string; key_id: string }>("/billing/credits/topup", { method: "POST", body: { amount_minor: amount * 100 } });
-      await loadCheckout();
-      new window.Razorpay!({
-        key: order.key_id, amount: order.amount_minor, currency: order.currency, order_id: order.order_id, name: "Kokila", description: `${amount} call credits`,
-        theme: { color: "#ea580c" },
-        handler: async (resp: Record<string, string>) => {
-          const r = await api<{ message: string }>("/billing/verify", { method: "POST", body: resp });
-          onMessage(`${r.message} Credits appear as soon as Razorpay confirms.`);
+      const order = await api<Order>("/billing/credits/topup", { method: "POST", body: { amount_minor: amount * 100 } });
+      await openCheckout(order, `${amount} call credits`, {
+        onVerified: (r) => {
+          onMessage(r.status === "captured" ? "Payment confirmed. Credits added." : `${r.message} Credits appear as soon as Razorpay confirms.`);
           c.refetch();
         },
-      }).open();
+        onCancel: () => onMessage("Payment cancelled. No money was taken."),
+        onError: setError,
+      });
     } catch (e) {
       setError(e);
     }
@@ -190,17 +216,16 @@ export default function Billing() {
     setError(null);
     setMsg(null);
     try {
-      const order = await api<{ order_id: string; amount_minor: number; currency: string; key_id: string }>("/billing/checkout", { method: "POST", body: { plan_code: code } });
-      await loadCheckout();
-      new window.Razorpay!({
-        key: order.key_id, amount: order.amount_minor, currency: order.currency, order_id: order.order_id, name: "Kokila", description: `Plan: ${code}`,
-        theme: { color: "#ea580c" },
-        handler: async (resp: Record<string, string>) => {
-          const r = await api<{ message: string }>("/billing/verify", { method: "POST", body: resp });
+      const order = await api<Order>("/billing/checkout", { method: "POST", body: { plan_code: code } });
+      await openCheckout(order, `Plan: ${code}`, {
+        onVerified: (r) => {
           setMsg(r.message);
           payments.refetch();
+          sub.refetch();
         },
-      }).open();
+        onCancel: () => setMsg("Payment cancelled. No money was taken."),
+        onError: setError,
+      });
     } catch (e) {
       setError(e);
     }

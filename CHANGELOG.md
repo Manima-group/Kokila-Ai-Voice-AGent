@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.1] — 2026-12-04 — Razorpay checkout fixes
+### Fixed
+- Checkout handles a closed payment window and `payment.failed`, and shows errors that happen after payment.
+- Checkout needs only `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET`; the webhook secret is needed only by the webhook.
+- `/billing/verify` confirms capture with Razorpay's API and activates credits or the plan immediately (webhook stays the backup; a payment is never credited twice).
+- Wrong Razorpay keys return a clear `payment_provider_auth` error; orders under ₹1 are refused.
+
 ## [0.5.0] — 2026-12-03 — Kokila Voice (India engine)
 ### Added
 - **Kokila Voice:** Kokila's own calling engine, selected with `VOICE_PROVIDER=kokila`, beside Retell.
