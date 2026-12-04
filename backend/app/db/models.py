@@ -14,7 +14,7 @@ from app.developers.models import ApiKey, ApiRequestLog
 from app.integrations.models import BackgroundJobFailure, IntegrationConnection, OutboxEvent, WebhookEvent
 from app.leadsources.models import LeadIntake, LeadSource
 from app.platform.models import PlanCapability, PlatformCapabilityControl, TenantCapabilityOverride
-from app.telephony.models import Call, CallEvent, CallRecording, PhoneNumber, ProviderAccount
+from app.telephony.models import Call, CallEvent, CallRecording, PhoneNumber, PlatformNumber, ProviderAccount
 from app.tenants.models import PlatformSetting, RefreshToken, Tenant, TenantMembership, User
 
 __all__ = [
@@ -55,6 +55,7 @@ __all__ = [
     "CallEvent",
     "CallRecording",
     "PhoneNumber",
+    "PlatformNumber",
     "ProviderAccount",
     "PlatformSetting",
     "PlanCapability",

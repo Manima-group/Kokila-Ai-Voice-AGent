@@ -1,4 +1,4 @@
-"""Sarvam hosted voice agents: linking, outbound dialling, signed/tokened webhooks, transcripts, leads, credits, recordings.
+"""Sarvam hosted voice agents behind Kokila: runtime agent, number store, inbound lines, tools, webhooks, credits, recordings.
 
 Sarvam's REST API is replaced by an httpx MockTransport. Payload shapes follow docs.sarvam.ai (instant-outbound
 webhook payload and inbound deployment webhook payload).
@@ -20,6 +20,9 @@ from app.voice.base import AgentSpec, OutboundRequest, ProviderError
 from app.voice.providers import sarvam
 from tests.conftest import grant_plan, register
 
+RUNTIME = "kokila-runtime-4889d972"
+RENT = 64_900  # default number rental, charged when a prepaid workspace rents a number
+
 SECRET = "whsec_" + "kokila-test" * 3  # obviously fake; built at runtime so secret scanners skip it
 AGENT_NUMBER = "+918041239999"
 CALLER = "+919845012345"
@@ -29,6 +32,7 @@ class FakeSarvam:
     def __init__(self):
         self.requests: list[httpx.Request] = []
         self.fail = False
+        self.deployments: dict[str, dict] = {}
 
     def handler(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
@@ -39,6 +43,23 @@ class FakeSarvam:
             if self.fail:
                 return httpx.Response(422, json={"detail": [{"msg": "invalid phone number"}]})
             return httpx.Response(200, json={"attempt_id": f"att-{uuid.uuid4().hex[:10]}"})
+        if path.endswith("/deployments") and request.method == "POST":
+            body = json.loads(request.content)
+            dep = {"deployment_id": f"dep-{uuid.uuid4().hex[:8]}", "status": "active", **body}
+            self.deployments[dep["deployment_id"]] = dep
+            return httpx.Response(200, json=dep)
+        if "/deployments/" in path:
+            dep_id = path.split("/deployments/")[1].split("/")[0]
+            dep = self.deployments.get(dep_id)
+            if dep is None:
+                return httpx.Response(404, json={"detail": "no deployment"})
+            if request.method == "PUT" and path.endswith("/status"):
+                dep["status"] = "paused" if json.loads(request.content)["action"] == "pause" else "active"
+            elif request.method == "PATCH":
+                dep.update(json.loads(request.content))
+            elif request.method == "DELETE":
+                self.deployments.pop(dep_id)
+            return httpx.Response(200, json=dep)
         if "/recordings/" in path:
             return httpx.Response(200, content=b"RIFF-fake-wav", headers={"content-type": "audio/wav"})
         return httpx.Response(404, json={"detail": "not found"})
@@ -61,6 +82,9 @@ def sv(monkeypatch):
         "sarvam_workspace_id": "ws-1",
         "sarvam_connection_id": "conn-exotel-001",
         "sarvam_webhook_secret": SECRET,
+        "sarvam_webhook_id": "",
+        "sarvam_runtime_app_id": RUNTIME,
+        "sarvam_runtime_app_version": 3,
     }.items():
         monkeypatch.setattr(s, k, v)
     fake = FakeSarvam()
@@ -72,35 +96,52 @@ def sv(monkeypatch):
     return fake
 
 
-def _linked_agent(client, h, app_id="Conversatio-4889d972-cc49", version=3):
-    r = client.post("/api/v1/agents", json={"name": "Sarvam Desk", "template": "real_estate"}, headers=h)
+def _agent(client, h, name="Sarvam Desk", tools=None):
+    r = client.post("/api/v1/agents", json={"name": name, "template": "real_estate"}, headers=h)
     assert r.status_code == 201, r.text
     agent = r.json()
     assert agent["provider"] == "sarvam"
-    cfg = client.get(f"/api/v1/agents/{agent['id']}", headers=h).json()["latest"]["config"]
-    r = client.post(f"/api/v1/agents/{agent['id']}/versions/1/publish", headers=h)
-    assert r.status_code == 502 and "Sarvam agent" in r.text  # not linked yet
-    r = client.post(f"/api/v1/agents/{agent['id']}/versions", json={**cfg, "sarvam_app_id": app_id, "sarvam_app_version": version}, headers=h)
-    assert r.status_code == 201, r.text
-    r = client.post(f"/api/v1/agents/{agent['id']}/versions/2/publish", headers=h)
+    if tools is not None:
+        cfg = client.get(f"/api/v1/agents/{agent['id']}", headers=h).json()["latest"]["config"]
+        assert client.post(f"/api/v1/agents/{agent['id']}/versions", json={**cfg, "allowed_tools": tools}, headers=h).status_code == 201
+    version = 2 if tools is not None else 1
+    r = client.post(f"/api/v1/agents/{agent['id']}/versions/{version}/publish", headers=h)
     assert r.status_code == 200, r.text
-    assert r.json()["provider_agent_id"] == f"{app_id}@{version}"
+    assert r.json()["provider_agent_id"].startswith(f"{RUNTIME}@3#")
     return r.json()
 
 
+def _superadmin(client, db):
+    from app.tenants.models import User
+
+    h, _, email = register(client, "Manima Root")
+    db.scalar(select(User).where(User.email == email)).is_superadmin = True
+    db.commit()
+    return h
+
+
+def _stock(client, db, e164=AGENT_NUMBER, **extra):
+    root = _superadmin(client, db)
+    r = client.post("/api/v1/admin/numbers", json={"e164": e164, "line_app_id": "kokila-line-1", "line_app_version": 1, **extra}, headers=root)
+    assert r.status_code == 201, r.text
+    return root, r.json()
+
+
 def _tenant(client, db, *, prepaid_balance=None):
+    """A workspace with a published agent and a number rented from the store (prepaid: the first 30 days are charged)."""
     h, tid, _ = register(client)
     grant_plan(db, tid)
     if prepaid_balance is not None:
         t = db.get(Tenant, uuid.UUID(tid))
         t.billing_mode = "prepaid"
         db.commit()
-        apply_entry(db, t.id, "grant", prepaid_balance, "test-grant", "Test credits")
+        apply_entry(db, t.id, "grant", prepaid_balance + RENT, "test-grant", "Test credits")
         db.commit()
-    agent = _linked_agent(client, h)
-    r = client.post(
-        "/api/v1/phone-numbers", json={"e164": AGENT_NUMBER, "outbound_enabled": True, "number_type": "service", "inbound_agent_id": agent["id"]}, headers=h
-    )
+    agent = _agent(client, h, tools=["capture_lead", "book_appointment"])
+    _, stocked = _stock(client, db)
+    store = client.get("/api/v1/phone-numbers/store", headers=h).json()
+    assert store["enabled"] and [n["e164"] for n in store["numbers"]] == [AGENT_NUMBER]
+    r = client.post(f"/api/v1/phone-numbers/store/{stocked['id']}/rent", json={"inbound_agent_id": agent["id"]}, headers=h)
     assert r.status_code == 201, r.text
     return h, tid, agent
 
@@ -155,13 +196,27 @@ def test_signature_rules():
     assert not sarvam.verify_signature("", body, good, str(now))
 
 
-def test_link_requires_agent_id(sv):
+def test_agents_run_on_the_runtime_agent(sv, monkeypatch):
+    from app.core.config import get_settings
+    from app.voice.base import ProviderAgentRef, UnsupportedCapability
+
     p = sarvam.SarvamVoiceProvider()
     spec = AgentSpec(name="t", system_prompt="x", greeting="hi", language="te", voice_id="v")
-    with pytest.raises(ProviderError):
-        p.create_agent(spec)
-    spec.external = {"sarvam_app_id": "app-1", "sarvam_app_version": 2}
-    assert p.create_agent(spec).agent_id == "app-1@2"
+    ref = p.create_agent(spec)
+    assert ref.agent_id.startswith(f"{RUNTIME}@3#") and sarvam.split_agent_ref(ref.agent_id) == (RUNTIME, 3)
+    monkeypatch.setattr(get_settings(), "sarvam_runtime_app_version", 4)  # Manima published a new runtime version
+    updated = p.update_agent(ProviderAgentRef(ref.agent_id), spec)
+    assert updated.agent_id == ref.agent_id.replace("@3#", "@4#")
+    with pytest.raises(UnsupportedCapability):
+        p.create_agent(AgentSpec(name="t", system_prompt="x", greeting="hi", language="xx", voice_id="v"))
+
+
+def test_tool_tokens(sv):
+    tok = sarvam.make_tool_token("t1", "a1")
+    assert sarvam.read_tool_token(tok) == ("t1", "a1")
+    assert sarvam.read_tool_token(tok.replace("t1", "t2", 1)) is None
+    assert sarvam.read_tool_token(sarvam.make_tool_token("t1", "a1", now=time.time() - 2 * 86400)) is None
+    assert sarvam.read_tool_token("garbage") is None
 
 
 def test_not_configured(monkeypatch):
@@ -179,8 +234,13 @@ def test_test_call_goes_through_sarvam_and_result_lands_in_kokila(client, db, sv
     assert r.status_code == 200, r.text
     attempt_id = r.json()["provider_call_id"]
     body = sv.outbound_bodies[0]
-    assert sv.requests[0].url.path == "/api/outbounds/v1/orgs/org-1/workspaces/ws-1/outbounds"
-    assert body["app_config"]["app_id"] == "Conversatio-4889d972-cc49" and body["app_config"]["app_version"] == 3
+    assert [r.url.path for r in sv.requests if r.url.path.endswith("/outbounds")] == ["/api/outbounds/v1/orgs/org-1/workspaces/ws-1/outbounds"]
+    assert body["app_config"]["app_id"] == RUNTIME and body["app_config"]["app_version"] == 3
+    variables = body["app_config"]["agent_variables"]
+    assert "Acme Realty" in variables["kokila_instructions"] and variables["kokila_company"] == "Acme Realty"
+    assert variables["kokila_tools"] == "capture_lead,book_appointment"
+    assert sarvam.read_tool_token(variables["kokila_tool_token"]) == (tid, agent["id"])
+    assert body["app_config"]["app_overrides"] == {"initial_bot_message": variables["kokila_greeting"], "initial_language_name": "English"}
     assert body["app_config"]["connection_config"] == {"connection_id": "conn-exotel-001", "agent_phone_number": AGENT_NUMBER}
     assert body["user_config"] == {"user_phone_number": CALLER}
     assert body["webhook_config"]["url"] == f"http://testserver/api/v1/webhooks/sarvam?token={sarvam.url_token(SECRET)}"
@@ -210,19 +270,28 @@ def test_test_call_goes_through_sarvam_and_result_lands_in_kokila(client, db, sv
     assert "/recordings/20261204%2F1ae056a30013510b66a6a0" in sv.requests[-1].url.raw_path.decode()
 
 
-def test_outbound_is_idempotent_and_errors_are_clear(sv):
+def test_outbound_is_idempotent_and_errors_are_clear(client, db, sv):
+    _, _, agent = _tenant(client, db)
     p = sarvam.SarvamVoiceProvider()
-    req = OutboundRequest(from_number=AGENT_NUMBER, to_number=CALLER, provider_agent_id="app-1@2", idempotency_key=f"k-{uuid.uuid4().hex}", metadata={})
-    first = p.initiate_outbound_call(req)
-    assert p.initiate_outbound_call(req) == first and len(sv.outbound_bodies) == 1  # never ring twice
+
+    def req(key):
+        return OutboundRequest(from_number=AGENT_NUMBER, to_number=CALLER, provider_agent_id=agent["provider_agent_id"], idempotency_key=key, metadata={})
+
+    key = f"k-{uuid.uuid4().hex}"
+    first = p.initiate_outbound_call(req(key))
+    assert p.initiate_outbound_call(req(key)) == first and len(sv.outbound_bodies) == 1  # never ring twice
     sv.fail = True
-    req2 = OutboundRequest(from_number=AGENT_NUMBER, to_number=CALLER, provider_agent_id="app-1@2", idempotency_key=f"k-{uuid.uuid4().hex}", metadata={})
+    key2 = f"k-{uuid.uuid4().hex}"
     with pytest.raises(ProviderError, match="422") as exc:
-        p.initiate_outbound_call(req2)
+        p.initiate_outbound_call(req(key2))
     assert not exc.value.retryable
     sv.fail = False
-    assert p.initiate_outbound_call(req2)  # key released after a failed dial
-    with pytest.raises(ProviderError, match="not linked"):
+    assert p.initiate_outbound_call(req(key2))  # key released after a failed dial
+    with pytest.raises(ProviderError, match="your own active Kokila numbers"):
+        p.initiate_outbound_call(
+            OutboundRequest(from_number="+918000000001", to_number=CALLER, provider_agent_id=agent["provider_agent_id"], idempotency_key="y", metadata={})
+        )
+    with pytest.raises(ProviderError, match="Publish it again"):
         p.initiate_outbound_call(OutboundRequest(from_number=AGENT_NUMBER, to_number=CALLER, provider_agent_id="", idempotency_key="x", metadata={}))
 
 
@@ -299,3 +368,102 @@ def test_ready_lists_missing_sarvam_settings(client, monkeypatch, sv):
     monkeypatch.setattr(get_settings(), "sarvam_connection_id", "")
     body = client.get("/ready").json()
     assert body["voice_provider"] == "sarvam" and body["sarvam_missing"] == ["SARVAM_CONNECTION_ID"]
+
+
+# ---- Number store, inbound lines, context and tools ----------------------------------------------------------------
+def _tool_headers():
+    return {"X-Kokila-Tool-Key": sarvam.tool_key(SECRET)}
+
+
+def test_number_store_creates_and_manages_the_sarvam_line(client, db, sv):
+    h, tid, agent = _tenant(client, db)
+    # Renting created the inbound deployment on the line's own Sarvam agent, with Kokila's webhook.
+    (dep,) = sv.deployments.values()
+    assert dep["app_id"] == "kokila-line-1" and dep["connection_configs"] == [{"connection_id": "conn-exotel-001", "phone_numbers": [AGENT_NUMBER]}]
+    assert dep["webhook_config"]["url"].endswith(f"token={sarvam.url_token(SECRET)}")
+    assert client.get("/api/v1/phone-numbers/store", headers=h).json()["numbers"] == []  # no longer for sale
+    # Workspaces cannot type in numbers on the Sarvam platform.
+    r = client.post("/api/v1/phone-numbers", json={"e164": "+918041230001"}, headers=h)
+    assert r.status_code == 409 and r.json()["error"]["code"] == "use_number_store"
+    number = client.get("/api/v1/phone-numbers", headers=h).json()[0]
+    # No inbound agent -> the line pauses; assigning one resumes it.
+    client.patch(f"/api/v1/phone-numbers/{number['id']}", json={"inbound_agent_id": None}, headers=h)
+    assert dep["status"] == "paused"
+    client.patch(f"/api/v1/phone-numbers/{number['id']}", json={"inbound_agent_id": agent["id"]}, headers=h)
+    assert dep["status"] == "active"
+    # Releasing deletes the deployment and puts the number back in the store.
+    assert client.post(f"/api/v1/phone-numbers/{number['id']}/release", headers=h).status_code == 204
+    assert sv.deployments == {} and len(client.get("/api/v1/phone-numbers/store", headers=h).json()["numbers"]) == 1
+
+
+def test_renting_needs_credits_and_overdue_lines_pause(client, db, sv):
+    from app.credits.service import charge_number_rentals
+
+    h, tid, _ = register(client)
+    grant_plan(db, tid)
+    t = db.get(Tenant, uuid.UUID(tid))
+    t.billing_mode = "prepaid"
+    db.commit()
+    _, stocked = _stock(client, db)
+    r = client.post(f"/api/v1/phone-numbers/store/{stocked['id']}/rent", json={}, headers=h)
+    assert r.status_code == 402
+    apply_entry(db, t.id, "grant", 70_000, "test-grant", "Test credits")
+    db.commit()
+    agent = _agent(client, h)
+    r = client.post(f"/api/v1/phone-numbers/store/{stocked['id']}/rent", json={"inbound_agent_id": agent["id"]}, headers=h)
+    assert r.status_code == 201, r.text
+    db.expire_all()
+    assert db.get(Tenant, t.id).credit_balance_minor == 70_000 - 64_900
+    (dep,) = sv.deployments.values()
+    from app.telephony.models import PhoneNumber
+
+    n = db.get(PhoneNumber, uuid.UUID(r.json()["id"]))
+    n.paid_until = n.paid_until.replace(year=2000)
+    db.commit()
+    assert charge_number_rentals(db)["overdue"] == 1
+    assert dep["status"] == "paused"
+
+
+def test_line_context_gives_the_workspace_agent(client, db, sv):
+    h, tid, agent = _tenant(client, db, prepaid_balance=100_000)
+    body = {"line": AGENT_NUMBER, "line_token": sarvam.line_token(AGENT_NUMBER, SECRET), "phone": CALLER, "interaction_id": "20261204/x"}
+    assert client.post("/api/v1/webhooks/sarvam/context", json=body).status_code == 401  # no tool key
+    assert client.post("/api/v1/webhooks/sarvam/context", json={**body, "line_token": "bad"}, headers=_tool_headers()).status_code == 401
+    r = client.post("/api/v1/webhooks/sarvam/context", json=body, headers=_tool_headers())
+    assert r.status_code == 200, r.text
+    ctx = r.json()
+    assert ctx["kokila_available"] == "yes" and ctx["kokila_company"] == "Acme Realty" and "kokila_instructions" in ctx
+    assert sarvam.read_tool_token(ctx["kokila_tool_token"]) == (tid, agent["id"])
+    # Out of credits: the line answers with a polite closed message instead of the agent.
+    db.expire_all()
+    t = db.get(Tenant, uuid.UUID(tid))
+    apply_entry(db, t.id, "adjustment", -int(t.credit_balance_minor), "test-drain", "Drain")
+    db.commit()
+    assert client.post("/api/v1/webhooks/sarvam/context", json=body, headers=_tool_headers()).json()["kokila_available"] == "no"
+
+
+def test_sarvam_tools_save_leads_for_the_right_workspace(client, db, sv):
+    h, tid, agent = _tenant(client, db)
+    token = sarvam.make_tool_token(tid, agent["id"])
+    body = {"token": token, "phone": CALLER, "interaction_id": "20261204/y", "name": "Priya", "interest": "3BHK"}
+    assert client.post("/api/v1/webhooks/sarvam/tools/capture_lead", json=body).status_code == 401
+    assert client.post("/api/v1/webhooks/sarvam/tools/capture_lead", json={**body, "token": "x.y.1.z"}, headers=_tool_headers()).status_code == 401
+    r = client.post("/api/v1/webhooks/sarvam/tools/capture_lead", json=body, headers=_tool_headers())
+    assert r.status_code == 200 and r.json()["status"] == "saved", r.text
+    lead = db.scalar(select(Lead).where(Lead.tenant_id == uuid.UUID(tid)))
+    assert lead is not None
+    # A tool the workspace's agent does not allow is refused (opt-out is always allowed).
+    r = client.post("/api/v1/webhooks/sarvam/tools/check_availability", json={**body, "date": "2026-12-10"}, headers=_tool_headers())
+    assert r.json()["status"] == "error"
+    assert client.post("/api/v1/webhooks/sarvam/tools/record_opt_out", json=body, headers=_tool_headers()).status_code == 200
+
+
+def test_admin_voice_setup(client, db, sv):
+    root, stocked = _stock(client, db)
+    h, _, _ = register(client)
+    assert client.get("/api/v1/admin/voice", headers=h).status_code == 403
+    setup = client.get("/api/v1/admin/voice", headers=root).json()
+    assert setup["missing"] == [] and setup["runtime_agent"]["workspace_secret"]["value"] == sarvam.tool_key(SECRET)
+    line = client.get(f"/api/v1/admin/numbers/{stocked['id']}/line-setup", headers=root).json()
+    assert line["on_start_tool"]["body"]["line_token"] == sarvam.line_token(AGENT_NUMBER, SECRET)
+    assert client.get("/api/v1/admin/numbers", headers=root).json()[0]["line_ready"] is True

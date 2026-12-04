@@ -17,7 +17,8 @@ from app.core.security import decrypt_secret, encrypt_secret
 from app.db.session import get_db
 from app.platform.registry import PRODUCT_CALLING_AGENT
 from app.schemas.common import ORM
-from app.telephony.models import PhoneNumber, ProviderAccount
+from app.telephony import store
+from app.telephony.models import PhoneNumber, PlatformNumber, ProviderAccount
 from app.voice.base import ProviderError
 from app.voice.registry import get_provider
 
@@ -87,6 +88,9 @@ def list_numbers(ctx: TenantContext = Depends(require("phone_numbers:read")), db
 
 
 def _sync_route(db: Session, number: PhoneNumber) -> None:
+    if number.provider == "sarvam" and number.provider_account_id is None:
+        store.sync_line_for(db, number)  # Kokila manages the Sarvam inbound line itself
+        return
     agent = db.get(Agent, number.inbound_agent_id) if number.inbound_agent_id else None
     api_key = None
     if number.provider_account_id:
@@ -109,6 +113,8 @@ def add_number(body: NumberIn, ctx: TenantContext = Depends(require("phone_numbe
         provider = acct.provider
     if body.inbound_agent_id:
         get_owned(db, Agent, body.inbound_agent_id, ctx)
+    if provider == "sarvam":
+        raise Conflict("Get a number from the Kokila number store instead", code="use_number_store")
     route_key = f"{provider}:{body.provider_account_id or 'platform'}"
     number = PhoneNumber(
         tenant_id=ctx.tenant_id,
@@ -141,8 +147,54 @@ def update_number(number_id: uuid.UUID, body: NumberPatch, ctx: TenantContext = 
         get_owned(db, Agent, data["inbound_agent_id"], ctx)
     for k, v in data.items():
         setattr(number, k, v)
-    if "inbound_agent_id" in data:
+    if "inbound_agent_id" in data or ("status" in data and number.provider == "sarvam"):
         _sync_route(db, number)
     audit_ctx(db, ctx, "phone_number.updated", "phone_number", number.id, fields=list(data))
     db.commit()
     return number
+
+
+# ---- Number store (VOICE_PROVIDER=sarvam): numbers Manima stocks, rented from credits ------------------------------
+class StoreNumberOut(BaseModel):
+    id: uuid.UUID
+    e164: str
+    number_type: str
+    region: str | None
+    monthly_fee_minor: int
+
+
+class RentIn(BaseModel):
+    label: str | None = Field(default=None, max_length=120)
+    inbound_agent_id: uuid.UUID | None = None
+    outbound_enabled: bool = True
+
+
+class StoreOut(BaseModel):
+    enabled: bool  # numbers come from the store (the voice platform is run by Kokila)
+    numbers: list[StoreNumberOut]
+
+
+@router.get("/phone-numbers/store", response_model=StoreOut)
+def number_store(ctx: TenantContext = Depends(require("phone_numbers:read")), db: Session = Depends(get_db)):
+    rows = db.scalars(select(PlatformNumber).where(PlatformNumber.status == "available").order_by(PlatformNumber.e164)).all()
+    numbers = [StoreNumberOut(id=r.id, e164=r.e164, number_type=r.number_type, region=r.region, monthly_fee_minor=store.monthly_fee(db, r)) for r in rows]
+    return StoreOut(enabled=get_settings().voice_provider == "sarvam", numbers=numbers)
+
+
+@router.post("/phone-numbers/store/{store_id}/rent", response_model=NumberOut, status_code=201)
+def rent_number(store_id: uuid.UUID, body: RentIn, ctx: TenantContext = Depends(require("phone_numbers:write")), db: Session = Depends(get_db)):
+    if body.inbound_agent_id:
+        get_owned(db, Agent, body.inbound_agent_id, ctx)
+    number = store.rent(db, ctx.tenant_id, store_id, label=body.label, inbound_agent_id=body.inbound_agent_id, outbound_enabled=body.outbound_enabled)
+    audit_ctx(db, ctx, "phone_number.rented", "phone_number", number.id, e164=number.e164)
+    db.commit()
+    return number
+
+
+@router.post("/phone-numbers/{number_id}/release", status_code=204)
+def release_number(number_id: uuid.UUID, ctx: TenantContext = Depends(require("phone_numbers:write")), db: Session = Depends(get_db)) -> None:
+    number = get_owned(db, PhoneNumber, number_id, ctx)
+    e164 = number.e164
+    store.release(db, number)
+    audit_ctx(db, ctx, "phone_number.released", "phone_number", number_id, e164=e164)
+    db.commit()

@@ -50,6 +50,10 @@ class Settings(BaseSettings):
     sarvam_workspace_id: str = ""
     sarvam_connection_id: str = ""  # Deploy > Phone Numbers > your telephony connection (e.g. Exotel)
     sarvam_webhook_secret: str = ""  # signing secret of the Kokila webhook saved in Sarvam (Settings > Webhooks)
+    sarvam_webhook_id: str = ""  # that saved webhook's id: Sarvam then signs every delivery (else Kokila's tokened URL)
+    # Manima's "Kokila runtime" agent in Sarvam: speaks whatever published Kokila agent a call is for.
+    sarvam_runtime_app_id: str = ""
+    sarvam_runtime_app_version: int = 0
     # Meta Lead Ads: Graph API version used to fetch lead details (per lead source page token)
     meta_graph_version: str = "v23.0"
     rate_limit_intake_per_minute: int = 120
@@ -130,6 +134,8 @@ class Settings(BaseSettings):
             "SARVAM_WORKSPACE_ID": self.sarvam_workspace_id,
             "SARVAM_CONNECTION_ID": self.sarvam_connection_id,
             "SARVAM_WEBHOOK_SECRET": self.sarvam_webhook_secret,
+            "SARVAM_RUNTIME_APP_ID": self.sarvam_runtime_app_id,
+            "SARVAM_RUNTIME_APP_VERSION": self.sarvam_runtime_app_version,
         }
         return [k for k, v in need.items() if not v]
 

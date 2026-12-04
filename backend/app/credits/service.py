@@ -163,16 +163,28 @@ def charge_number_rentals(db: Session, now: datetime | None = None) -> dict:
             continue
         fee = int(n.monthly_fee_minor or 0)
         if int(tenant.credit_balance_minor or 0) < fee:
-            n.rental_status = "overdue"
+            if n.rental_status != "overdue":
+                n.rental_status = "overdue"
+                _sync_line(db, n)  # Sarvam lines stop answering
             out["overdue"] += 1
             continue
+        was_overdue = n.rental_status == "overdue"
         period = (n.paid_until or now).strftime("%Y-%m-%d")
         apply_entry(db, n.tenant_id, "number_rental", -fee, f"number:{n.id}:{period}", f"Phone number {n.e164} · 30 days")
         n.paid_until = (n.paid_until if n.paid_until and n.paid_until > now - timedelta(days=30) else now) + timedelta(days=30)
         n.rental_status = "ok"
+        if was_overdue:
+            _sync_line(db, n)
         out["charged"] += 1
     db.commit()
     return out
+
+
+def _sync_line(db: Session, number: Any) -> None:
+    if number.provider == "sarvam":
+        from app.telephony.store import sync_line_for
+
+        sync_line_for(db, number, strict=False)
 
 
 def summary(db: Session, tenant_id: uuid.UUID, now: datetime | None = None) -> dict:

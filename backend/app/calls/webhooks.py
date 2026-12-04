@@ -15,6 +15,7 @@ from app.agents.models import Agent
 from app.billing.service import check_call_allowed
 from app.calls.service import EventRejected, apply_event, ensure_call
 from app.calls.tools import execute_tool
+from app.core.config import get_settings
 from app.core.errors import AppError, NotFound, Unauthorized
 from app.core.phone import try_normalize
 from app.core.ratelimit import webhook_rate_limit
@@ -209,6 +210,121 @@ def _receive(provider_name: str, account_id: uuid.UUID | None, raw: bytes, signa
             db.rollback()
             return {"status": "duplicate"}
         return {"status": process_stored_event(db, we.id)}
+
+
+# ---- Sarvam agents calling back into Kokila (context at call start, live tools) --------------------------------------
+def _tool_key_ok(request: Request) -> None:
+    import hmac
+
+    from app.voice.providers.sarvam import tool_key
+
+    if get_settings().voice_provider != "sarvam" and not get_settings().sarvam_webhook_secret:
+        raise NotFound("Not found")
+    sent = request.headers.get("x-kokila-tool-key") or ""
+    if not sent or not hmac.compare_digest(sent, tool_key()):
+        raise Unauthorized("Invalid tool key", code="invalid_signature")
+
+
+async def _json(request: Request) -> dict:
+    try:
+        body = await request.json()
+    except ValueError:
+        raise AppError("Malformed JSON", code="malformed_payload")
+    if not isinstance(body, dict):
+        raise AppError("Malformed payload", code="malformed_payload")
+    return body
+
+
+CLOSED_LINE = {
+    "kokila_available": "no",
+    "kokila_company": "",
+    "kokila_language": "English",
+    "kokila_tools": "",
+    "kokila_transfer_number": "",
+    "kokila_tool_token": "",
+    "kokila_greeting": "Sorry, this number cannot take calls right now. Please try again later.",
+    "kokila_instructions": "Politely say, in English and Hindi, that this number cannot take calls right now, then end the call.",
+}
+
+
+def sarvam_line_context(line: str, line_token: str, phone: str | None) -> dict:
+    """Variables for an incoming call on a rented line: the workspace's published inbound agent, or a closed line."""
+    import hmac
+
+    from app.platform.entitlements import has as has_capability
+    from app.voice.providers.sarvam import agent_variables
+    from app.voice.providers.sarvam import line_token as expected_token
+
+    e164 = try_normalize(line)
+    if not e164 or not hmac.compare_digest(line_token or "", expected_token(e164)):
+        raise Unauthorized("Invalid line token", code="invalid_signature")
+    with SessionLocal() as db:
+        number = db.scalar(select(PhoneNumber).where(PhoneNumber.route_key == "sarvam:platform", PhoneNumber.e164 == e164, PhoneNumber.status == "active"))
+        if number is None or number.rental_status == "overdue":
+            return dict(CLOSED_LINE)
+        tenant = db.get(Tenant, number.tenant_id)
+        ev = type("Ev", (), {"from_number": phone})()
+        agent = db.get(Agent, number.inbound_agent_id) if number.inbound_agent_id else _callback_agent(db, number, ev)
+        if tenant is None or tenant.status != "active" or agent is None or agent.status != "published":
+            return dict(CLOSED_LINE)
+        if not has_capability(db, tenant.id, "voice.inbound"):
+            return dict(CLOSED_LINE)
+        try:
+            check_call_allowed(db, tenant.id)
+        except AppError:
+            return dict(CLOSED_LINE)  # out of credits / plan limits: the line stays closed
+        variables, _ = agent_variables(db, tenant, agent)
+        memory = {"customer_name": "", "previous_call_summary": "", "previous_call_outcome": ""}
+        caller = try_normalize(phone)
+        if caller and smart_followups_on(tenant):
+            from app.campaigns.service import caller_memory
+            from app.contacts.models import Contact
+
+            contact = db.scalar(select(Contact).where(Contact.tenant_id == tenant.id, Contact.phone_e164 == caller))
+            if contact is not None:
+                memory = caller_memory(db, tenant.id, contact)
+        return {"kokila_available": "yes", **variables, **memory}
+
+
+@router.post("/sarvam/context")
+async def sarvam_context(request: Request) -> dict:
+    _tool_key_ok(request)
+    body = await _json(request)
+    return await run_in_threadpool(sarvam_line_context, str(body.get("line") or ""), str(body.get("line_token") or ""), body.get("phone"))
+
+
+def sarvam_tool(tool: str, body: dict) -> dict:
+    from app.agents.models import AgentVersion
+    from app.calls.tools import run_external_tool
+    from app.voice.providers.sarvam import read_tool_token
+
+    ref = read_tool_token(body.get("token"))
+    if ref is None:
+        raise Unauthorized("Invalid or expired call token", code="invalid_signature")
+    phone = try_normalize(str(body.get("phone") or ""))
+    if phone is None:
+        raise AppError("phone is not a valid phone number", code="invalid_phone", status_code=422)
+    with SessionLocal() as db:
+        tenant_id, agent = uuid.UUID(ref[0]), db.get(Agent, uuid.UUID(ref[1]))
+        if agent is None or agent.tenant_id != tenant_id:
+            raise NotFound("Unknown agent")
+        version = db.get(AgentVersion, agent.published_version_id) if agent.published_version_id else None
+        allowed = set((version.config if version else {}).get("allowed_tools", [])) | {"record_opt_out"}
+        if tool not in allowed:
+            return {"status": "error", "message": "This action is not available. Offer a human follow-up."}
+        skip = {"token", "phone", "interaction_id"}
+        args = {k: v for k, v in body.items() if k not in skip and isinstance(v, str | int | float)}
+        interaction_id = str(body.get("interaction_id") or "")[:120] or None
+        result = run_external_tool(db, tenant_id, tool, phone, args, source="voice_agent", interaction_id=interaction_id)
+        db.commit()
+        return result
+
+
+@router.post("/sarvam/tools/{tool}")
+async def sarvam_tool_call(tool: str, request: Request) -> dict:
+    _tool_key_ok(request)
+    body = await _json(request)
+    return await run_in_threadpool(sarvam_tool, tool, body)
 
 
 @router.post("/{provider}")

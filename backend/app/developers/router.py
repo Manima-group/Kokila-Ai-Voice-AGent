@@ -23,7 +23,7 @@ from app.auth.deps import TenantContext, require, require_capability
 from app.campaigns.models import CallAttempt, Campaign, CampaignContact
 from app.campaigns.service import compliance_problems, contact_eligibility, within_window
 from app.contacts.models import ContactConsent
-from app.contacts.service import get_or_create_contact, suppress
+from app.contacts.service import get_or_create_contact
 from app.core.config import get_settings
 from app.core.errors import AppError, Forbidden, NotFound, Unauthorized
 from app.core.phone import try_normalize
@@ -460,7 +460,7 @@ class AgentToolIn(BaseModel):
 @public.post("/tools/{tool}")
 def agent_tool(tool: str, body: AgentToolIn, p: ApiPrincipal = Depends(api_principal), db: Session = Depends(get_db)) -> dict:
     """Run one of Kokila's agent tools for a conversation Kokila does not carry. Same logic as Kokila's own calls."""
-    from app.calls.tools import ToolContext, run_tool
+    from app.calls.tools import run_external_tool
 
     scope = AGENT_TOOL_SCOPES.get(tool)
     if scope is None:
@@ -470,18 +470,6 @@ def agent_tool(tool: str, body: AgentToolIn, p: ApiPrincipal = Depends(api_princ
     if phone is None:
         raise AppError("phone is not a valid phone number", code="invalid_phone", status_code=422)
     args = {k: v for k, v in (body.model_extra or {}).items() if isinstance(v, str | int | float)}
-    if tool == "record_opt_out":
-        # Suppress the number itself, whether or not Kokila has seen it before.
-        suppress(db, p.tenant_id, phone, "opt_out", body.source)
-    contact = None if tool in ("check_availability", "record_opt_out") else get_or_create_contact(db, p.tenant_id, phone, source=body.source)
-    ref = body.interaction_id or phone
-    ctx = ToolContext(
-        p.tenant_id,
-        contact,
-        lead_source=body.source,
-        idem_scope=f"agent:{ref}",
-        note=f"Details captured by external agent ({body.source}{', ' + body.interaction_id if body.interaction_id else ''})",
-    )
-    result = run_tool(db, ctx, tool, args)
+    result = run_external_tool(db, p.tenant_id, tool, phone, args, source=body.source, interaction_id=body.interaction_id)
     db.commit()
     return result
