@@ -20,7 +20,7 @@ Connections are **read-only by default**, stored encrypted, and marked **Connect
 ## Voice providers
 - **Retell:** `VOICE_PROVIDER=retell`, `RETELL_API_KEY`. Agents sync to Retell; numbers are Retell numbers or imported SIP numbers.
 - **Kokila Voice (India):** `VOICE_PROVIDER=kokila` with Plivo India and Sarvam. Setup, call flow and security: [KOKILA_VOICE_INDIA.md](KOKILA_VOICE_INDIA.md).
-- **Sarvam hosted agents:** `VOICE_PROVIDER=sarvam`. Agents are built in Sarvam and linked in Kokila; Kokila dials through Sarvam and receives every call, transcript, outcome and recording. Go-live steps: [SARVAM_GO_LIVE.md](SARVAM_GO_LIVE.md).
+- **Sarvam behind Kokila:** `VOICE_PROVIDER=sarvam`. Customers use only Kokila (agents, number store, credits); Manima's Sarvam workspace carries the calls and every result comes back to Kokila. Go-live steps: [SARVAM_GO_LIVE.md](SARVAM_GO_LIVE.md).
 
 ## ERPNext
 1. In ERPNext create a user with read access to Sales Invoice, Company and Bin (a reporting role). Open the user → **API Access → Generate Keys**.

@@ -59,9 +59,6 @@ class AgentConfig(BaseModel):
     outcome_fields: list[str] = Field(default_factory=list, max_length=20)
     max_call_seconds: int = Field(default=600, ge=60, le=1800)
     natural_spoken: bool = True
-    # Sarvam hosted agents (VOICE_PROVIDER=sarvam): the Sarvam agent this Kokila agent runs on.
-    sarvam_app_id: str | None = Field(default=None, max_length=120, pattern=r"^[A-Za-z0-9._:\-]+$")
-    sarvam_app_version: int | None = Field(default=None, ge=1)
 
     @field_validator("languages")
     @classmethod

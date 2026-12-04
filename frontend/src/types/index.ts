@@ -31,8 +31,6 @@ export type AgentConfig = {
   outcome_fields: string[];
   max_call_seconds: number;
   natural_spoken?: boolean;
-  sarvam_app_id?: string | null;
-  sarvam_app_version?: number | null;
 };
 
 export type Contact = { id: string; phone_e164: string; name: string | null; email: string | null; language: string | null; tags: string[]; source: string; created_at: string };

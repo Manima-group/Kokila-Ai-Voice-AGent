@@ -32,7 +32,6 @@ class AgentSpec:
     webhook_url: str | None = None
     post_call_fields: list[dict] = field(default_factory=list)
     max_call_seconds: int = 900
-    external: dict = field(default_factory=dict)  # links to an agent built on the provider (e.g. Sarvam app id/version)
 
 
 @dataclass

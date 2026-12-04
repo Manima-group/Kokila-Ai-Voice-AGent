@@ -1,20 +1,29 @@
 # Changelog
 
-## [0.6.0] — 2026-12-04 — Sarvam hosted voice agents
+## [0.6.0] — 2026-12-04 — Sarvam behind Kokila
 ### Added
-- `VOICE_PROVIDER=sarvam`: Kokila stays the product and Sarvam's hosted voice agents carry the calls.
-  - A Kokila agent links to a Sarvam agent (agent ID + version) in the agent builder; publishing without the link is refused.
-  - Test calls, instant leads and campaigns dial through Sarvam's instant-outbound API with Kokila's consent, DNC, pacing
-    and credit checks, caller memory passed as agent variables, and Redis idempotency (never rings twice).
-  - `POST /api/v1/webhooks/sarvam` takes Sarvam's call results (outbound and inbound deployments): signed saved webhooks
-    (`Sarvam-Signature`) or Kokila's tokened outbound URL. Calls, transcripts (spoken language + English), outcomes,
-    summaries, extracted variables, leads, DNC, campaign retries and credits all update in Kokila.
-  - `GET /api/v1/calls/{id}/recording` streams the recording from Sarvam (audited); the call page has a download button.
-  - `/ready` lists missing Sarvam settings; production refuses to start without them; `python -m app.cli sarvam-webhook-url`.
-  - Guide: `docs/SARVAM_GO_LIVE.md` (Sarvam keys, Exotel number, MCP server, webhook, Razorpay, pricing, compliance).
+- `VOICE_PROVIDER=sarvam`: customers only ever use Kokila; Manima's Sarvam workspace carries the calls.
+  - **Runtime agent:** one Manima-owned Sarvam agent speaks every Kokila agent. Each call gets the workspace's published
+    prompt, greeting, language, tools and a signed call token as agent variables. Customers never see a Sarvam ID.
+  - **Number store:** Super Admin stocks numbers (`/admin/numbers`); workspaces rent them in Kokila
+    (`GET /phone-numbers/store`, `POST /phone-numbers/store/{id}/rent`, `POST /phone-numbers/{id}/release`). The first
+    30 days are charged from credits. Kokila creates, pauses (no agent, overdue rent) and deletes the Sarvam inbound
+    deployment itself. Typing in numbers is refused on this provider, and calls can only be placed from the
+    workspace's own active numbers.
+  - **Line context:** `POST /webhooks/sarvam/context` (platform tool key + per-line token) gives a line's Sarvam agent
+    the renting workspace's agent at call start, or a polite closed-line message when out of credits or unassigned.
+  - **Live tools:** `POST /webhooks/sarvam/tools/{tool}` (tool key + call token) captures leads, books, records opt-outs
+    and requests a human for the right workspace, honouring the agent's allowed tools.
+  - **Results:** `POST /webhooks/sarvam` (Sarvam signature or Kokila's URL token) updates calls, transcripts (spoken
+    language + English), outcomes, leads, DNC, campaign retries and credits. `GET /calls/{id}/recording` streams the recording.
+  - Super Admin → **Voice platform & numbers** page: setup status, webhook URL, tool key, the runtime agent to build,
+    number stock and per-number line setup. Customers get **Get a number** / **Release** on Phone numbers.
+  - `/ready` lists missing Sarvam settings; production refuses to start without them.
+  - Guide: `docs/SARVAM_GO_LIVE.md`.
 ### Changed
-- Publishing an agent stores the reference returned by `update_agent` (the linked Sarvam version can change).
+- Publishing stores the reference returned by `update_agent`.
 - Provider webhooks pass request headers and query to the provider to pick its credentials (`signature_from`).
+- Agent tool calls from external agents share `run_external_tool` (public API and Sarvam).
 
 ## [0.5.2] — 2026-12-04 — Agent tools for external voice agents
 ### Added

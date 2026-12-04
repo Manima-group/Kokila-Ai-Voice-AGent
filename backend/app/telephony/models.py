@@ -90,3 +90,27 @@ class CallRecording(IdMixin, TimestampMixin, TenantMixin, Base):
     storage_url: Mapped[str] = mapped_column(Text)
     consent_obtained: Mapped[bool] = mapped_column(Boolean, default=False)
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class PlatformNumber(IdMixin, TimestampMixin, Base):
+    """A number Manima owns on the platform voice provider (Sarvam), offered to workspaces in Kokila's number store.
+
+    Not tenant-owned: it belongs to the platform until a workspace rents it (``phone_number_id`` then points to that
+    workspace's PhoneNumber). ``line_app_*`` is the Sarvam agent that answers incoming calls on this number.
+    """
+
+    __tablename__ = "platform_numbers"
+    provider: Mapped[str] = mapped_column(String(30), default="sarvam")
+    e164: Mapped[str] = mapped_column(String(20), unique=True)
+    number_type: Mapped[str] = mapped_column(String(20), default="service")
+    region: Mapped[str | None] = mapped_column(String(60))
+    connection_id: Mapped[str | None] = mapped_column(String(120))  # Sarvam telephony connection; default SARVAM_CONNECTION_ID
+    line_app_id: Mapped[str | None] = mapped_column(String(120))
+    line_app_version: Mapped[int | None] = mapped_column(Integer)
+    monthly_fee_minor: Mapped[int | None] = mapped_column(Integer)  # None = platform default credit rate
+    status: Mapped[str] = mapped_column(String(20), default="available")  # available | assigned | retired
+    tenant_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("tenants.id", ondelete="SET NULL"), index=True)
+    phone_number_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("phone_numbers.id", ondelete="SET NULL"))
+    deployment_id: Mapped[str | None] = mapped_column(String(120))  # Sarvam inbound deployment for this line
+    deployment_status: Mapped[str | None] = mapped_column(String(20))  # active | paused
+    sync_error: Mapped[str | None] = mapped_column(Text)

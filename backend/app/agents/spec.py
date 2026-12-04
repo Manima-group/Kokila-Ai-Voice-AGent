@@ -64,5 +64,4 @@ def build_agent_spec(db: Session, tenant: Tenant, agent: Agent, cfg: dict) -> Ag
         webhook_url=f"{base}/api/v1/webhooks/{agent.provider}",
         post_call_fields=post_call_fields(cfg),
         max_call_seconds=cfg["max_call_seconds"],
-        external={k: cfg.get(k) for k in ("sarvam_app_id", "sarvam_app_version") if cfg.get(k)},
     )
