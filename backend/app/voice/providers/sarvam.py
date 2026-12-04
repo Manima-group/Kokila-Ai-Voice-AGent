@@ -263,7 +263,9 @@ class SarvamVoiceProvider(VoiceProvider):
     # ---- calls -----------------------------------------------------------------------------------------------
     def initiate_outbound_call(self, req: OutboundRequest) -> str:
         self.require_configured()
-        app_id, version = split_agent_ref(req.provider_agent_id)
+        split_agent_ref(req.provider_agent_id)  # a Kokila agent published for Sarvam
+        s = get_settings()
+        app_id, version = s.sarvam_runtime_app_id, s.sarvam_runtime_app_version  # always dial the current runtime version
         variables, overrides = call_context(req.provider_agent_id, req.from_number)  # checks before anything is reserved
         from app.core.ratelimit import get_redis
 
