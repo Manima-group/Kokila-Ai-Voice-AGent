@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 
 import { Badge, ErrorBox, Field, Loading, Modal, PageHeader, Stat, Table } from "@/components/ui";
@@ -39,7 +40,8 @@ export default function Admin() {
 
   return (
     <div>
-      <PageHeader title="Super Admin" subtitle="Platform operations. Every action here is written to the platform audit log." />
+      <PageHeader title="Super Admin" subtitle="Platform operations. Every action here is written to the platform audit log."
+        actions={<Link className="btn-secondary" href="/admin/voice">Voice platform &amp; numbers</Link>} />
       <ErrorBox error={error} />
       {health.isLoading ? <Loading /> : health.data && (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

@@ -258,3 +258,120 @@ def platform_audit(_: Principal = Depends(require_superadmin), db: Session = Dep
         }
         for a in db.scalars(select(AuditLog).order_by(AuditLog.created_at.desc()).limit(limit))
     ]
+
+
+# ---- Voice platform (Sarvam) and the number store ---------------------------------------------------------------
+class StockNumberIn(BaseModel):
+    e164: str
+    number_type: str = Field(default="service", pattern="^(service|promotional|other)$")
+    region: str | None = Field(default=None, max_length=60)
+    connection_id: str | None = Field(default=None, max_length=120)
+    line_app_id: str | None = Field(default=None, max_length=120)
+    line_app_version: int | None = Field(default=None, ge=1)
+    monthly_fee_minor: int | None = Field(default=None, ge=0, le=10_000_000)
+
+
+class StockNumberPatch(BaseModel):
+    number_type: str | None = Field(default=None, pattern="^(service|promotional|other)$")
+    region: str | None = Field(default=None, max_length=60)
+    connection_id: str | None = Field(default=None, max_length=120)
+    line_app_id: str | None = Field(default=None, max_length=120)
+    line_app_version: int | None = Field(default=None, ge=1)
+    monthly_fee_minor: int | None = Field(default=None, ge=0, le=10_000_000)
+    status: str | None = Field(default=None, pattern="^(available|retired)$")
+
+
+def _stock_out(db: Session, n) -> dict:
+    from app.telephony.store import monthly_fee
+
+    tenant = db.get(Tenant, n.tenant_id) if n.tenant_id else None
+    return {
+        "id": str(n.id),
+        "e164": n.e164,
+        "number_type": n.number_type,
+        "region": n.region,
+        "connection_id": n.connection_id,
+        "line_app_id": n.line_app_id,
+        "line_app_version": n.line_app_version,
+        "line_ready": bool(n.line_app_id and n.line_app_version),
+        "monthly_fee_minor": monthly_fee(db, n),
+        "status": n.status,
+        "tenant": {"id": str(tenant.id), "name": tenant.name} if tenant else None,
+        "deployment_status": n.deployment_status,
+        "sync_error": n.sync_error,
+    }
+
+
+@router.get("/voice")
+def voice_setup(p: Principal = Depends(require_superadmin)) -> dict:
+    """Everything Manima sets up once in Sarvam. Workspaces never see this."""
+    from app.core.config import get_settings
+    from app.telephony.store import runtime_setup
+    from app.voice.providers.sarvam import webhook_url
+
+    s = get_settings()
+    out: dict = {"voice_provider": s.voice_provider, "missing": s.sarvam_missing() if s.voice_provider == "sarvam" else []}
+    if s.sarvam_webhook_secret:
+        base = s.public_base_url.rstrip("/")
+        out.update(webhook_url=f"{base}/api/v1/webhooks/sarvam", tokened_webhook_url=webhook_url(), runtime_agent=runtime_setup(base))
+    return out
+
+
+@router.get("/numbers")
+def list_stock(p: Principal = Depends(require_superadmin), db: Session = Depends(get_db)) -> list[dict]:
+    from app.telephony.models import PlatformNumber
+
+    return [_stock_out(db, n) for n in db.scalars(select(PlatformNumber).order_by(PlatformNumber.e164))]
+
+
+@router.post("/numbers", status_code=201)
+def stock_number(body: StockNumberIn, p: Principal = Depends(require_superadmin), db: Session = Depends(get_db)) -> dict:
+    from app.core.errors import Conflict
+    from app.core.phone import normalize_e164
+    from app.telephony.models import PlatformNumber
+
+    e164 = normalize_e164(body.e164)
+    if db.scalar(select(PlatformNumber.id).where(PlatformNumber.e164 == e164)):
+        raise Conflict("This number is already in the store")
+    n = PlatformNumber(**{**body.model_dump(), "e164": e164}, provider="sarvam", status="available")
+    db.add(n)
+    db.flush()
+    _a(db, p, "number_store.added", resource_type="platform_number", resource_id=n.id, details={"e164": e164})
+    db.commit()
+    return _stock_out(db, n)
+
+
+@router.patch("/numbers/{number_id}")
+def update_stock(number_id: uuid.UUID, body: StockNumberPatch, p: Principal = Depends(require_superadmin), db: Session = Depends(get_db)) -> dict:
+    from app.telephony.models import PlatformNumber
+    from app.telephony.store import sync_line
+    from app.voice.base import ProviderError
+
+    n = db.get(PlatformNumber, number_id)
+    if n is None:
+        raise NotFound("Number not found")
+    changes = body.model_dump(exclude_unset=True)
+    if "status" in changes and n.status == "assigned":
+        raise AppError("Release the number from its workspace first", code="number_assigned", status_code=409)
+    for k, v in changes.items():
+        setattr(n, k, v)
+    if n.status == "assigned" and {"line_app_id", "line_app_version", "connection_id"} & set(changes):
+        try:
+            sync_line(db, n)
+        except ProviderError:
+            pass  # recorded on the row as sync_error and shown to the Super Admin
+    _a(db, p, "number_store.updated", resource_type="platform_number", resource_id=n.id, details={"fields": sorted(changes)})
+    db.commit()
+    return _stock_out(db, n)
+
+
+@router.get("/numbers/{number_id}/line-setup")
+def number_line_setup(number_id: uuid.UUID, p: Principal = Depends(require_superadmin), db: Session = Depends(get_db)) -> dict:
+    from app.core.config import get_settings
+    from app.telephony.models import PlatformNumber
+    from app.telephony.store import line_setup
+
+    n = db.get(PlatformNumber, number_id)
+    if n is None:
+        raise NotFound("Number not found")
+    return line_setup(get_settings().public_base_url.rstrip("/"), n)

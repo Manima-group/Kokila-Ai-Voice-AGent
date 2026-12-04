@@ -1812,6 +1812,176 @@
     }
    }
   },
+  "/api/v1/phone-numbers/store": {
+   "get": {
+    "tags": [
+     "telephony"
+    ],
+    "summary": "Number Store",
+    "operationId": "number_store_api_v1_phone_numbers_store_get",
+    "parameters": [
+     {
+      "name": "x-tenant-id",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Tenant-Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/StoreOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/phone-numbers/store/{store_id}/rent": {
+   "post": {
+    "tags": [
+     "telephony"
+    ],
+    "summary": "Rent Number",
+    "operationId": "rent_number_api_v1_phone_numbers_store__store_id__rent_post",
+    "parameters": [
+     {
+      "name": "store_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Store Id"
+      }
+     },
+     {
+      "name": "x-tenant-id",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Tenant-Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RentIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/NumberOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/phone-numbers/{number_id}/release": {
+   "post": {
+    "tags": [
+     "telephony"
+    ],
+    "summary": "Release Number",
+    "operationId": "release_number_api_v1_phone_numbers__number_id__release_post",
+    "parameters": [
+     {
+      "name": "number_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Number Id"
+      }
+     },
+     {
+      "name": "x-tenant-id",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Tenant-Id"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/contacts": {
    "get": {
     "tags": [
@@ -9404,6 +9574,197 @@
     }
    }
   },
+  "/api/v1/admin/voice": {
+   "get": {
+    "tags": [
+     "admin"
+    ],
+    "summary": "Voice Setup",
+    "description": "Everything Manima sets up once in Sarvam. Workspaces never see this.",
+    "operationId": "voice_setup_api_v1_admin_voice_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object",
+         "title": "Response Voice Setup Api V1 Admin Voice Get"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/admin/numbers": {
+   "get": {
+    "tags": [
+     "admin"
+    ],
+    "summary": "List Stock",
+    "operationId": "list_stock_api_v1_admin_numbers_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "additionalProperties": true,
+          "type": "object"
+         },
+         "type": "array",
+         "title": "Response List Stock Api V1 Admin Numbers Get"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "admin"
+    ],
+    "summary": "Stock Number",
+    "operationId": "stock_number_api_v1_admin_numbers_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/StockNumberIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object",
+         "title": "Response Stock Number Api V1 Admin Numbers Post"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/admin/numbers/{number_id}": {
+   "patch": {
+    "tags": [
+     "admin"
+    ],
+    "summary": "Update Stock",
+    "operationId": "update_stock_api_v1_admin_numbers__number_id__patch",
+    "parameters": [
+     {
+      "name": "number_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Number Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/StockNumberPatch"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": true,
+         "title": "Response Update Stock Api V1 Admin Numbers  Number Id  Patch"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/admin/numbers/{number_id}/line-setup": {
+   "get": {
+    "tags": [
+     "admin"
+    ],
+    "summary": "Number Line Setup",
+    "operationId": "number_line_setup_api_v1_admin_numbers__number_id__line_setup_get",
+    "parameters": [
+     {
+      "name": "number_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Number Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": true,
+         "title": "Response Number Line Setup Api V1 Admin Numbers  Number Id  Line Setup Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/webhooks/razorpay": {
    "post": {
     "tags": [
@@ -9420,6 +9781,73 @@
          "additionalProperties": true,
          "type": "object",
          "title": "Response Razorpay Webhook Api V1 Webhooks Razorpay Post"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/webhooks/sarvam/context": {
+   "post": {
+    "tags": [
+     "webhooks"
+    ],
+    "summary": "Sarvam Context",
+    "operationId": "sarvam_context_api_v1_webhooks_sarvam_context_post",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object",
+         "title": "Response Sarvam Context Api V1 Webhooks Sarvam Context Post"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/webhooks/sarvam/tools/{tool}": {
+   "post": {
+    "tags": [
+     "webhooks"
+    ],
+    "summary": "Sarvam Tool Call",
+    "operationId": "sarvam_tool_call_api_v1_webhooks_sarvam_tools__tool__post",
+    "parameters": [
+     {
+      "name": "tool",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Tool"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": true,
+         "title": "Response Sarvam Tool Call Api V1 Webhooks Sarvam Tools  Tool  Post"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
         }
        }
       }
@@ -11810,31 +12238,6 @@
       "type": "boolean",
       "title": "Natural Spoken",
       "default": true
-     },
-     "sarvam_app_id": {
-      "anyOf": [
-       {
-        "type": "string",
-        "maxLength": 120,
-        "pattern": "^[A-Za-z0-9._:\\-]+$"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Sarvam App Id"
-     },
-     "sarvam_app_version": {
-      "anyOf": [
-       {
-        "type": "integer",
-        "minimum": 1.0
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Sarvam App Version"
      }
     },
     "type": "object",
@@ -15076,6 +15479,41 @@
     ],
     "title": "ReminderIn"
    },
+   "RentIn": {
+    "properties": {
+     "label": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 120
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Label"
+     },
+     "inbound_agent_id": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "uuid"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Inbound Agent Id"
+     },
+     "outbound_enabled": {
+      "type": "boolean",
+      "title": "Outbound Enabled",
+      "default": true
+     }
+    },
+    "type": "object",
+    "title": "RentIn"
+   },
    "RescheduleIn": {
     "properties": {
      "start": {
@@ -15161,6 +15599,239 @@
      "agent_id"
     ],
     "title": "SimulateIn"
+   },
+   "StockNumberIn": {
+    "properties": {
+     "e164": {
+      "type": "string",
+      "title": "E164"
+     },
+     "number_type": {
+      "type": "string",
+      "pattern": "^(service|promotional|other)$",
+      "title": "Number Type",
+      "default": "service"
+     },
+     "region": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 60
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Region"
+     },
+     "connection_id": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 120
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Connection Id"
+     },
+     "line_app_id": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 120
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Line App Id"
+     },
+     "line_app_version": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "minimum": 1.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Line App Version"
+     },
+     "monthly_fee_minor": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "maximum": 10000000.0,
+        "minimum": 0.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Monthly Fee Minor"
+     }
+    },
+    "type": "object",
+    "required": [
+     "e164"
+    ],
+    "title": "StockNumberIn"
+   },
+   "StockNumberPatch": {
+    "properties": {
+     "number_type": {
+      "anyOf": [
+       {
+        "type": "string",
+        "pattern": "^(service|promotional|other)$"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Number Type"
+     },
+     "region": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 60
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Region"
+     },
+     "connection_id": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 120
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Connection Id"
+     },
+     "line_app_id": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 120
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Line App Id"
+     },
+     "line_app_version": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "minimum": 1.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Line App Version"
+     },
+     "monthly_fee_minor": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "maximum": 10000000.0,
+        "minimum": 0.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Monthly Fee Minor"
+     },
+     "status": {
+      "anyOf": [
+       {
+        "type": "string",
+        "pattern": "^(available|retired)$"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Status"
+     }
+    },
+    "type": "object",
+    "title": "StockNumberPatch"
+   },
+   "StoreNumberOut": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Id"
+     },
+     "e164": {
+      "type": "string",
+      "title": "E164"
+     },
+     "number_type": {
+      "type": "string",
+      "title": "Number Type"
+     },
+     "region": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Region"
+     },
+     "monthly_fee_minor": {
+      "type": "integer",
+      "title": "Monthly Fee Minor"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "e164",
+     "number_type",
+     "region",
+     "monthly_fee_minor"
+    ],
+    "title": "StoreNumberOut"
+   },
+   "StoreOut": {
+    "properties": {
+     "enabled": {
+      "type": "boolean",
+      "title": "Enabled"
+     },
+     "numbers": {
+      "items": {
+       "$ref": "#/components/schemas/StoreNumberOut"
+      },
+      "type": "array",
+      "title": "Numbers"
+     }
+    },
+    "type": "object",
+    "required": [
+     "enabled",
+     "numbers"
+    ],
+    "title": "StoreOut"
    },
    "SuppressionIn": {
     "properties": {
