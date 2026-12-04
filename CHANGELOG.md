@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.5.2] — 2026-12-04 — Agent tools for external voice agents
+### Added
+- `POST /api/v1/public/tools/{tool}`: a Sarvam hosted agent (or any agent platform with HTTP tools) can capture leads,
+  check availability, book appointments, record opt-outs and request a human in the API key's workspace.
+### Changed
+- Agent tool logic is shared between Kokila-carried calls and external agents (`run_tool`); `capture_lead` now returns `lead_id`,
+  and `check_availability` no longer needs a known caller number.
+
 ## [0.5.1] — 2026-12-04 — Razorpay checkout fixes
 ### Fixed
 - Checkout handles a closed payment window and `payment.failed`, and shows errors that happen after payment.

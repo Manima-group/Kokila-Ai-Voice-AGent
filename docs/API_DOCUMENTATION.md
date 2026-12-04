@@ -30,7 +30,7 @@ curl -X PATCH $API/api/v1/admin/tenants/$TENANT/capabilities -H "Authorization: 
   -d '{"changes":[{"key":"product.calling_agent","enabled":false}],"expected_revision":1,"reason":"Assistant-only contract"}'
 ```
 
-## Endpoints (189 operations)
+## Endpoints (190 operations)
 
 
 ### admin
@@ -315,6 +315,7 @@ curl -X PATCH $API/api/v1/admin/tenants/$TENANT/capabilities -H "Authorization: 
 | POST | `/api/v1/public/calls` | Place Call |
 | GET | `/api/v1/public/calls/{request_id}` | Call Status |
 | GET | `/api/v1/public/me` | Me |
+| POST | `/api/v1/public/tools/{tool}` | Agent Tool (external voice agents; see INTEGRATION_GUIDE) |
 
 ### telephony
 

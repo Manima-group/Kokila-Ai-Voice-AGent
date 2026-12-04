@@ -86,6 +86,48 @@ How `POST /calls` behaves:
 
 Results arrive through the signed outbound webhooks below (`call.analyzed`).
 
+### Agent tools for external voice agents (Sarvam hosted agents and similar)
+When a conversation runs on another platform (for example a Sarvam hosted agent), that agent can still save leads,
+check slots, book appointments, record opt-outs and ask for a human in Kokila. It calls the same code Kokila's own calls use.
+
+`POST /tools/{tool}`. The body is flat JSON: `phone` (required), `interaction_id` (recommended), `source` (lead source
+label, default `external_agent`), plus the tool's own fields.
+
+| Tool | Scope | Extra fields | Returns |
+|---|---|---|---|
+| `capture_lead` | `leads:write` | `name`, `email`, `interest`, `budget`, `timeline` | `{status: "saved", lead_id}` |
+| `check_availability` | `leads:read` | `date` (YYYY-MM-DD) | `{status: "ok", timezone, slots[]}` or `unavailable` |
+| `book_appointment` | `leads:write` | `start` (ISO 8601 with offset), `name`, `purpose` | `{status: "confirmed", appointment_id, start}` or `not_booked` |
+| `record_opt_out` | `leads:write` | — | `{status: "opted_out"}`; the number is suppressed even if Kokila has never seen it |
+| `request_human_transfer` | `leads:write` | `reason` | `{status: "requested"}`; a follow-up task (due in 1 h) and a notification |
+
+How it behaves:
+* The API key decides the workspace. Leads and appointments are created only in the key's workspace.
+* The same caller keeps one lead. Repeated captures merge `interest`, `budget` and `timeline`.
+* Bookings are idempotent per `interaction_id` and slot, so a retried request returns the same appointment. Without
+  `interaction_id`, the phone number is used.
+* Tool problems that the agent should talk about (no calendar, slot taken) return `200` with a `status` and `message`.
+  Auth, scope, unknown tool and an invalid phone return `401`, `403`, `404` and `422`.
+* Kokila does not carry these conversations. They create no Call record and use no Kokila call credits.
+
+**Sarvam hosted agent setup (capture_lead):**
+1. Kokila → Calling Agent → Developers → Create key, scopes `leads:write` and `leads:read`. Copy the `kk_live_…` secret.
+2. Sarvam workspace → Secrets: add the secret (for example `KOKILA_API_KEY`).
+3. Sarvam agent → Tools → API tool:
+   * Method `POST`, URL `https://<your Kokila domain>/api/v1/public/tools/capture_lead`.
+   * Auth: Bearer, using the `KOKILA_API_KEY` secret.
+   * Body: `{"phone": "@User Identifier", "interaction_id": "@Interaction ID", "source": "sarvam_agent", "name": "...", "interest": "...", "budget": "...", "timeline": "..."}`.
+     Insert the two `@` values from Sarvam's call-context variables; let the agent fill the rest.
+   * Description: "Save the caller's name and requirement once they share them."
+4. Repeat for `book_appointment` and `record_opt_out` if the agent should book or honour "don't call me".
+5. Test without Sarvam:
+   ```bash
+   curl -sS -X POST "https://<your Kokila domain>/api/v1/public/tools/capture_lead" \
+     -H "Authorization: Bearer $KOKILA_API_KEY" -H "Content-Type: application/json" \
+     -d '{"phone":"+919800000000","interaction_id":"demo-1","source":"sarvam_agent","name":"Demo Lead","interest":"2BHK"}'
+   ```
+   Expect `{"status":"saved","lead_id":"…"}`, then check Calling Agent → Leads. Each request is listed under Developers → API activity.
+
 ## Outbound webhooks / n8n
 Calling Agent → Automations: add an HTTPS endpoint and copy the one-time signing secret. Verify `X-Kokila-Signature = sha256=HMAC_SHA256(secret, "{X-Kokila-Timestamp}." + body)`. Events: `call.*`, `call.handoff_requested`, `appointment.*`, `contact.opted_out`, `lead.received`. Failed deliveries retry with backoff (max 8) then dead-letter.
 
