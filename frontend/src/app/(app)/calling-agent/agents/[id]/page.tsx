@@ -103,16 +103,7 @@ function Editor({ id, a, meta, initial }: { id: string; a: Detail; meta: Templat
               </div>
               <p className="mt-1 text-xs text-muted">The first selected language is the agent&apos;s primary language.</p>
             </div>
-            {a.provider === "sarvam" && (
-              <div className="rounded-lg border border-brand-100 bg-brand-50 p-3">
-                <p className="mb-2 text-sm">This agent talks through <b>Sarvam</b>. Build the voice agent in Sarvam (Voice Agents), then link it here. Kokila still decides who is called and keeps every call, transcript, lead and credit.</p>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <Field label="Sarvam agent ID" hint="Sarvam > Voice Agents > your agent (app_id)"><input className="input font-mono" value={cfg.sarvam_app_id ?? ""} onChange={(e) => set("sarvam_app_id", e.target.value.trim() || null)} /></Field>
-                  <Field label="Sarvam agent version" hint="The published version to use"><input className="input" type="number" min={1} value={cfg.sarvam_app_version ?? ""} onChange={(e) => set("sarvam_app_version", e.target.value ? Number(e.target.value) : null)} /></Field>
-                </div>
-              </div>
-            )}
-            <Field label="Voice ID" hint={a.provider === "sarvam" ? "Set the voice in Sarvam; this value is kept for reference only" : a.provider === "kokila" ? "A Sarvam voice: priya, kavya, neha, ritu, rahul, aditya, rohan, amit… (default: priya)" : "Provider voice identifier (e.g. a Retell voice id)"}><input className="input" value={cfg.voice_id} onChange={(e) => set("voice_id", e.target.value)} /></Field>
+            <Field label="Voice ID" hint={a.provider === "sarvam" ? "Kokila picks a natural voice for the agent's language" : a.provider === "kokila" ? "A Sarvam voice: priya, kavya, neha, ritu, rahul, aditya, rohan, amit… (default: priya)" : "Provider voice identifier (e.g. a Retell voice id)"}><input className="input" value={cfg.voice_id} onChange={(e) => set("voice_id", e.target.value)} /></Field>
             <Field label="Greeting"><textarea className="input" rows={2} value={cfg.greeting} onChange={(e) => set("greeting", e.target.value)} /></Field>
             <Field label="Instructions"><textarea className="input" rows={6} value={cfg.instructions} onChange={(e) => set("instructions", e.target.value)} /></Field>
             <Field label="Business rules" hint="One rule per line, e.g. 'Never quote prices; offer a callback.'">

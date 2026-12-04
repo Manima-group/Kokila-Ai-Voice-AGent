@@ -167,3 +167,21 @@ def run_tool(db: Session, ctx: ToolContext, name: str, args: dict) -> dict:
         return {"status": "requested", "message": "A team member has been notified and will follow up."}
 
     return {"status": "error", "message": "Unknown action"}
+
+
+def run_external_tool(db: Session, tenant_id: uuid.UUID, tool: str, phone: str, args: dict, *, source: str, interaction_id: str | None = None) -> dict:
+    """A tool call from a conversation Kokila does not carry itself (Sarvam agents, public API). `phone` is normalised."""
+    from app.contacts.service import get_or_create_contact
+
+    if tool == "record_opt_out":
+        # Suppress the number itself, whether or not Kokila has seen it before.
+        suppress(db, tenant_id, phone, "opt_out", source)
+    contact = None if tool in ("check_availability", "record_opt_out") else get_or_create_contact(db, tenant_id, phone, source=source)
+    ctx = ToolContext(
+        tenant_id,
+        contact,
+        lead_source=source,
+        idem_scope=f"agent:{interaction_id or phone}",
+        note=f"Details captured by external agent ({source}{', ' + interaction_id if interaction_id else ''})",
+    )
+    return run_tool(db, ctx, tool, args)
