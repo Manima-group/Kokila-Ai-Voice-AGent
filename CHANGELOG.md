@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.6.0] — 2026-12-04 — Sarvam hosted voice agents
+### Added
+- `VOICE_PROVIDER=sarvam`: Kokila stays the product and Sarvam's hosted voice agents carry the calls.
+  - A Kokila agent links to a Sarvam agent (agent ID + version) in the agent builder; publishing without the link is refused.
+  - Test calls, instant leads and campaigns dial through Sarvam's instant-outbound API with Kokila's consent, DNC, pacing
+    and credit checks, caller memory passed as agent variables, and Redis idempotency (never rings twice).
+  - `POST /api/v1/webhooks/sarvam` takes Sarvam's call results (outbound and inbound deployments): signed saved webhooks
+    (`Sarvam-Signature`) or Kokila's tokened outbound URL. Calls, transcripts (spoken language + English), outcomes,
+    summaries, extracted variables, leads, DNC, campaign retries and credits all update in Kokila.
+  - `GET /api/v1/calls/{id}/recording` streams the recording from Sarvam (audited); the call page has a download button.
+  - `/ready` lists missing Sarvam settings; production refuses to start without them; `python -m app.cli sarvam-webhook-url`.
+  - Guide: `docs/SARVAM_GO_LIVE.md` (Sarvam keys, Exotel number, MCP server, webhook, Razorpay, pricing, compliance).
+### Changed
+- Publishing an agent stores the reference returned by `update_agent` (the linked Sarvam version can change).
+- Provider webhooks pass request headers and query to the provider to pick its credentials (`signature_from`).
+
 ## [0.5.2] — 2026-12-04 — Agent tools for external voice agents
 ### Added
 - `POST /api/v1/public/tools/{tool}`: a Sarvam hosted agent (or any agent platform with HTTP tools) can capture leads,

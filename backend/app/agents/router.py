@@ -59,6 +59,9 @@ class AgentConfig(BaseModel):
     outcome_fields: list[str] = Field(default_factory=list, max_length=20)
     max_call_seconds: int = Field(default=600, ge=60, le=1800)
     natural_spoken: bool = True
+    # Sarvam hosted agents (VOICE_PROVIDER=sarvam): the Sarvam agent this Kokila agent runs on.
+    sarvam_app_id: str | None = Field(default=None, max_length=120, pattern=r"^[A-Za-z0-9._:\-]+$")
+    sarvam_app_version: int | None = Field(default=None, ge=1)
 
     @field_validator("languages")
     @classmethod
@@ -266,7 +269,8 @@ def publish(agent_id: uuid.UUID, version: int, ctx: TenantContext = Depends(requ
     try:
         provider = get_provider(agent.provider)
         if agent.provider_agent_id:
-            provider.update_agent(ProviderAgentRef(agent.provider_agent_id, agent.provider_llm_id), spec)
+            ref = provider.update_agent(ProviderAgentRef(agent.provider_agent_id, agent.provider_llm_id), spec)
+            agent.provider_agent_id, agent.provider_llm_id = ref.agent_id, ref.llm_id
         else:
             ref = provider.create_agent(spec)
             agent.provider_agent_id, agent.provider_llm_id = ref.agent_id, ref.llm_id

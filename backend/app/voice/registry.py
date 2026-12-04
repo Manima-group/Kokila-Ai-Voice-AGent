@@ -29,6 +29,10 @@ def get_provider(name: str | None = None, api_key: str | None = None) -> VoicePr
         from app.voice.providers.kokila import KokilaVoiceProvider
 
         return KokilaVoiceProvider()
+    if name == "sarvam":
+        from app.voice.providers.sarvam import SarvamVoiceProvider
+
+        return SarvamVoiceProvider()
     raise ValueError(f"Unknown provider {name}")
 
 

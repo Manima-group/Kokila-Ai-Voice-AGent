@@ -4544,6 +4544,64 @@
     }
    }
   },
+  "/api/v1/calls/{call_id}/recording": {
+   "get": {
+    "tags": [
+     "calls"
+    ],
+    "summary": "Recording",
+    "description": "Call recording for calls carried by Sarvam, fetched from Sarvam's analytics API.",
+    "operationId": "recording_api_v1_calls__call_id__recording_get",
+    "parameters": [
+     {
+      "name": "call_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Call Id"
+      }
+     },
+     {
+      "name": "x-tenant-id",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Tenant-Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/calls/{call_id}/terminate": {
    "post": {
     "tags": [
@@ -11752,6 +11810,31 @@
       "type": "boolean",
       "title": "Natural Spoken",
       "default": true
+     },
+     "sarvam_app_id": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 120,
+        "pattern": "^[A-Za-z0-9._:\\-]+$"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Sarvam App Id"
+     },
+     "sarvam_app_version": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "minimum": 1.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Sarvam App Version"
      }
     },
     "type": "object",
@@ -12170,6 +12253,7 @@
     "properties": {
      "file": {
       "type": "string",
+      "format": "binary",
       "contentMediaType": "application/octet-stream",
       "title": "File"
      }

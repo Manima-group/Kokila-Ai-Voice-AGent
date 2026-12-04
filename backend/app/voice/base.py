@@ -32,6 +32,7 @@ class AgentSpec:
     webhook_url: str | None = None
     post_call_fields: list[dict] = field(default_factory=list)
     max_call_seconds: int = 900
+    external: dict = field(default_factory=dict)  # links to an agent built on the provider (e.g. Sarvam app id/version)
 
 
 @dataclass
@@ -107,6 +108,10 @@ class VoiceProvider(ABC):
     def fetch_usage(self, provider_call_id: str) -> tuple[int | None, int | None]:
         ev = self.fetch_call(provider_call_id)
         return ev.duration_seconds, ev.cost_minor
+
+    def signature_from(self, headers: dict[str, str], query: dict[str, str]) -> str | None:
+        """Pull this provider's webhook credentials out of a request (header names are lower-case)."""
+        return headers.get("x-retell-signature")
 
     @abstractmethod
     def verify_webhook(self, raw_body: str, signature: str | None) -> bool: ...
