@@ -1,5 +1,7 @@
 """Server-side implementations of agent tools. Arguments come from an LLM and are treated as untrusted."""
 
+import uuid
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 
 from sqlalchemy import select
@@ -31,29 +33,66 @@ def _allowed(db: Session, call: Call, tool: str) -> bool:
     return bool(version and tool in version.config.get("allowed_tools", []))
 
 
-def _lead(db: Session, call: Call, contact: Contact) -> Lead:
-    lead = db.scalar(select(Lead).where(Lead.tenant_id == call.tenant_id, Lead.contact_id == contact.id).order_by(Lead.created_at.desc()))
+@dataclass
+class ToolContext:
+    """Who a tool runs for. `call` is set for calls Kokila carries; external agents (e.g. Sarvam) have none."""
+
+    tenant_id: uuid.UUID
+    contact: Contact | None
+    call: Call | None = None
+    lead_source: str = "inbound_call"
+    idem_scope: str = ""
+    note: str = "Details captured by voice agent"
+
+
+def _lead(db: Session, ctx: ToolContext, contact: Contact) -> Lead:
+    lead = db.scalar(select(Lead).where(Lead.tenant_id == ctx.tenant_id, Lead.contact_id == contact.id).order_by(Lead.created_at.desc()))
     if lead is None:
-        lead = Lead(tenant_id=call.tenant_id, contact_id=contact.id, source=f"{call.direction}_call", qualification={})
+        lead = Lead(tenant_id=ctx.tenant_id, contact_id=contact.id, source=ctx.lead_source[:30], qualification={})
         db.add(lead)
         db.flush()
     return lead
 
 
 def execute_tool(db: Session, call: Call, name: str, args: dict) -> dict:
-    if not isinstance(args, dict):
-        args = {}
     if name not in ("record_opt_out",) and not _allowed(db, call, name):
         # Opt-out is always honoured, even if not configured on the agent.
         return {"status": "error", "message": "This action is not available. Offer a human follow-up."}
     contact = db.get(Contact, call.contact_id) if call.contact_id else None
+    ctx = ToolContext(call.tenant_id, contact, call, lead_source=f"{call.direction}_call", idem_scope=f"call:{call.id}")
+    return run_tool(db, ctx, name, args)
+
+
+def run_tool(db: Session, ctx: ToolContext, name: str, args: dict) -> dict:
+    """Tool logic shared by Kokila-carried calls and external agents. Callers decide whether the tool is allowed."""
+    if not isinstance(args, dict):
+        args = {}
+    call, contact, tenant_id = ctx.call, ctx.contact, ctx.tenant_id
+    call_id = call.id if call else None
 
     if name == "record_opt_out":
         if contact:
-            suppress(db, call.tenant_id, contact.phone_e164, "opt_out", "voice_agent")
-        call.outcome = "do_not_call"
-        emit(db, call.tenant_id, "contact.opted_out", {"call_id": str(call.id)})
+            suppress(db, tenant_id, contact.phone_e164, "opt_out", "voice_agent")
+        if call:
+            call.outcome = "do_not_call"
+        emit(db, tenant_id, "contact.opted_out", {"call_id": str(call_id)} if call_id else {"contact_id": str(contact.id) if contact else None})
         return {"status": "opted_out", "message": "The number has been removed from future calls."}
+
+    if name == "check_availability":
+        try:
+            day = date.fromisoformat(_s(args, "date", 10) or "")
+        except ValueError:
+            return {"status": "error", "message": "Please ask for the date again (YYYY-MM-DD)."}
+        if day > datetime.now(UTC).date() + timedelta(days=90):
+            return {"status": "error", "message": "Bookings are only available up to 90 days ahead."}
+        try:
+            conn = default_connection(db, tenant_id)
+            slots = available_slots(db, conn, day)
+        except AppError as exc:
+            return {"status": "unavailable", "message": "Booking is not available right now. Offer a callback.", "code": exc.code}
+        except Exception:  # noqa: BLE001 - external calendar down
+            return {"status": "unavailable", "message": "The calendar is unavailable. Offer a callback."}
+        return {"status": "ok", "timezone": conn.timezone, "slots": [s.isoformat() for s in slots[:8]]}
 
     if contact is None:
         return {"status": "error", "message": "Caller number unavailable; offer a human follow-up."}
@@ -64,26 +103,10 @@ def execute_tool(db: Session, call: Call, name: str, args: dict) -> dict:
         email = _s(args, "email", 320)
         if email and "@" in email and not contact.email:
             contact.email = email
-        lead = _lead(db, call, contact)
+        lead = _lead(db, ctx, contact)
         lead.qualification = {**(lead.qualification or {}), **{k: _s(args, k) for k in ("interest", "budget", "timeline") if _s(args, k)}}
-        db.add(LeadActivity(tenant_id=call.tenant_id, lead_id=lead.id, kind="note", body="Details captured by voice agent", call_id=call.id))
-        return {"status": "saved"}
-
-    if name == "check_availability":
-        try:
-            day = date.fromisoformat(_s(args, "date", 10) or "")
-        except ValueError:
-            return {"status": "error", "message": "Please ask for the date again (YYYY-MM-DD)."}
-        if day > datetime.now(UTC).date() + timedelta(days=90):
-            return {"status": "error", "message": "Bookings are only available up to 90 days ahead."}
-        try:
-            conn = default_connection(db, call.tenant_id)
-            slots = available_slots(db, conn, day)
-        except AppError as exc:
-            return {"status": "unavailable", "message": "Booking is not available right now. Offer a callback.", "code": exc.code}
-        except Exception:  # noqa: BLE001 - external calendar down
-            return {"status": "unavailable", "message": "The calendar is unavailable. Offer a callback."}
-        return {"status": "ok", "timezone": conn.timezone, "slots": [s.isoformat() for s in slots[:8]]}
+        db.add(LeadActivity(tenant_id=tenant_id, lead_id=lead.id, kind="note", body=ctx.note, call_id=call_id))
+        return {"status": "saved", "lead_id": str(lead.id)}
 
     if name == "book_appointment":
         raw = _s(args, "start", 40) or ""
@@ -93,49 +116,52 @@ def execute_tool(db: Session, call: Call, name: str, args: dict) -> dict:
             return {"status": "error", "message": "Invalid time; check availability again."}
         if _s(args, "name") and not contact.name:
             contact.name = _s(args, "name", 200)
-        lead = _lead(db, call, contact)
+        lead = _lead(db, ctx, contact)
         try:
             appt = book(
                 db,
-                call.tenant_id,
+                tenant_id,
                 start=start,
                 title=f"{_s(args, 'purpose', 120) or 'Appointment'} - {contact.name or contact.phone_e164}",
-                idempotency_key=f"call:{call.id}:{start.isoformat()}",
+                idempotency_key=f"{ctx.idem_scope}:{start.isoformat()}",
                 contact_id=contact.id,
                 lead_id=lead.id,
-                call_id=call.id,
+                call_id=call_id,
             )
         except AppError as exc:
             return {"status": "not_booked", "reason": exc.code, "message": "That slot could not be booked. Offer another slot."}
         if appt.status == "confirmed":
-            call.outcome = "appointment_confirmed"
+            if call:
+                call.outcome = "appointment_confirmed"
             return {"status": "confirmed", "appointment_id": str(appt.id), "start": appt.start_at.isoformat()}
         return {"status": appt.status, "message": "The booking is not confirmed yet. Tell the caller the team will confirm."}
 
     if name == "request_human_transfer":
-        call.handoff_requested = True
-        lead = _lead(db, call, contact)
+        if call:
+            call.handoff_requested = True
+        lead = _lead(db, ctx, contact)
         db.add(
             LeadActivity(
-                tenant_id=call.tenant_id,
+                tenant_id=tenant_id,
                 lead_id=lead.id,
                 kind="task",
-                call_id=call.id,
+                call_id=call_id,
                 body=f"Human handoff requested: {_s(args, 'reason', 300) or 'n/a'}",
                 due_at=datetime.now(UTC) + timedelta(hours=1),
             )
         )
-        emit(db, call.tenant_id, "call.handoff_requested", {"call_id": str(call.id), "reason": _s(args, "reason", 300)})
+        reason = _s(args, "reason", 300)
+        emit(db, tenant_id, "call.handoff_requested", {"call_id": str(call_id) if call_id else None, "contact_id": str(contact.id), "reason": reason})
         from app.assistant.models import Notification
 
         db.add(
             Notification(
-                tenant_id=call.tenant_id,
+                tenant_id=tenant_id,
                 user_id=None,
                 kind="handoff",
                 title="Caller asked for a human",
                 body=_s(args, "reason", 300),
-                link=f"/calling-agent/calls/{call.id}",
+                link=f"/calling-agent/calls/{call_id}" if call_id else f"/calling-agent/contacts/{contact.id}",
             )
         )
         return {"status": "requested", "message": "A team member has been notified and will follow up."}

@@ -1,5 +1,20 @@
 # Implementation Progress
 
+## Checkpoint — 4 Dec 2026 · agent tools for external voice agents (branch `feature/external-agent-tools`)
+A Sarvam hosted agent's API tool (or any HTTP-tool agent platform) can write into a Kokila workspace through
+`POST /api/v1/public/tools/{capture_lead|check_availability|book_appointment|record_opt_out|request_human_transfer}`,
+authenticated by a `kk_live_` key (the key decides the workspace). Tool logic moved to a call-independent
+`run_tool(ToolContext)`; Retell and Kokila Voice calls use the same path as before.
+
+| Check | Result |
+|---|---|
+| `pytest -q` (PostgreSQL 16, Redis 7) | 134 passed, 0 failed (4 new in `test_external_agent_tools.py`) |
+| `ruff check`, `ruff format --check`, `mypy app` | pass |
+
+Not verified: a live request from Sarvam's servers (needs the user's Sarvam agent and a public Kokila URL).
+Known limit: conversations carried by Sarvam create no Call record and are not billed in Kokila credits.
+
+
 ## Checkpoint — 1 Dec 2026 (night) · Outpero app parity (branch `feature/outpero-parity`)
 Reference: the user's screenshots of app.outpero.com and the docs overview. The docs site renders client-side, so its full text could not be fetched.
 

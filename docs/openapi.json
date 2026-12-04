@@ -7526,6 +7526,77 @@
     }
    }
   },
+  "/api/v1/public/tools/{tool}": {
+   "post": {
+    "tags": [
+     "public-api"
+    ],
+    "summary": "Agent Tool",
+    "description": "Run one of Kokila's agent tools for a conversation Kokila does not carry. Same logic as Kokila's own calls.",
+    "operationId": "agent_tool_api_v1_public_tools__tool__post",
+    "parameters": [
+     {
+      "name": "tool",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Tool"
+      }
+     },
+     {
+      "name": "authorization",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AgentToolIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": true,
+         "title": "Response Agent Tool Api V1 Public Tools  Tool  Post"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/billing/plans": {
    "get": {
     "tags": [
@@ -11905,6 +11976,44 @@
     },
     "type": "object",
     "title": "AgentPatch"
+   },
+   "AgentToolIn": {
+    "properties": {
+     "phone": {
+      "type": "string",
+      "maxLength": 32,
+      "minLength": 6,
+      "title": "Phone",
+      "description": "Caller's number, e.g. Sarvam's @User Identifier"
+     },
+     "interaction_id": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 120
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Interaction Id",
+      "description": "The platform's conversation id"
+     },
+     "source": {
+      "type": "string",
+      "pattern": "^[a-z0-9_]{2,30}$",
+      "title": "Source",
+      "description": "Lead source label, e.g. sarvam_agent",
+      "default": "external_agent"
+     }
+    },
+    "additionalProperties": true,
+    "type": "object",
+    "required": [
+     "phone"
+    ],
+    "title": "AgentToolIn",
+    "description": "Flat JSON, so an agent platform's HTTP tool can fill it directly. Tool arguments ride alongside `phone`."
    },
    "AppointmentOut": {
     "properties": {
