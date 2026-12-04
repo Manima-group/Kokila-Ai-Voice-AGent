@@ -10,6 +10,13 @@ Connections are **read-only by default**, stored encrypted, and marked **Connect
 | n8n | Implemented (signed webhooks) | HMAC secret | Receives Kokila events |
 | Zoho CRM, Tally, Salesforce, SAP, Dynamics, Gmail, Outlook, WhatsApp, Teams, Slack | **Planned** | — | Not yet implemented; need vendor sandbox accounts |
 
+## Razorpay (payments)
+- `.env`: `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` (test keys start with `rzp_test_`) enable checkout. `RAZORPAY_WEBHOOK_SECRET` enables the webhook. The secret key never reaches the browser: the API returns only the key id with each order.
+- Flow: **Credits & billing** → `POST /billing/credits/topup` or `/billing/checkout` creates the order (minimum ₹1) → Razorpay Standard Checkout → `POST /billing/verify` checks the signature (HMAC-SHA256 of `order_id|payment_id`, 400 on mismatch) and confirms capture with Razorpay → credits or plan plus GST invoice.
+- Webhook (recommended, backup for closed browsers): Razorpay → Settings → Webhooks → URL `https://<api host>/api/v1/webhooks/razorpay`, events `payment.captured`, `payment.failed`, `order.paid`, secret = `RAZORPAY_WEBHOOK_SECRET`.
+- Bad keys show "Razorpay rejected the API keys" (`payment_provider_auth`, 502).
+- Test in Test Mode with UPI `success@razorpay` or Razorpay's test cards.
+
 ## Voice providers
 - **Retell:** `VOICE_PROVIDER=retell`, `RETELL_API_KEY`. Agents sync to Retell; numbers are Retell numbers or imported SIP numbers.
 - **Kokila Voice (India):** `VOICE_PROVIDER=kokila` with Plivo India and Sarvam. Setup, call flow and security: [KOKILA_VOICE_INDIA.md](KOKILA_VOICE_INDIA.md).

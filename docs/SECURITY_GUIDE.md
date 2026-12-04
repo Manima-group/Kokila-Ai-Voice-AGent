@@ -40,7 +40,7 @@
   * `dry_run` runs every check, then rolls back.
 * **Credits:**
   * append-only ledger with a unique `(tenant, reference)`, so call charges and top-ups are idempotent;
-  * top-ups are credited only from the Razorpay webhook after the signature and amount are verified.
+  * top-ups and plans are activated only after Razorpay itself confirms the payment: either the signed webhook, or `/billing/verify`, which checks the checkout signature and then fetches the payment from Razorpay with the secret key (order id, `captured` status and amount must all match). A browser success callback alone never activates anything. Both paths lock the payment row, so a payment is credited once.
 * **CSV exports:**
   * cells starting with `= + - @` are neutralised (spreadsheet formula injection);
   * phone numbers are masked for roles without `calls:transcript`.

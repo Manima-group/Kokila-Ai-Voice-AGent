@@ -80,11 +80,55 @@ def razorpay_client():
     s = get_settings()
     if _client_factory:
         return _client_factory()
-    if not s.billing_configured:
-        raise ServiceUnavailable("Payments are not configured (RAZORPAY_KEY_ID/SECRET/WEBHOOK_SECRET)")
+    if not s.payments_configured:
+        raise ServiceUnavailable("Payments are not configured (RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET)")
     import razorpay
 
     return razorpay.Client(auth=(s.razorpay_key_id, s.razorpay_key_secret))
+
+
+MIN_ORDER_MINOR = 100  # Razorpay's minimum order amount (Rs 1)
+
+
+def create_order(amount_minor: int, currency: str, receipt: str, notes: dict) -> dict:
+    """Create a Razorpay order. Provider failures become 502s with a clear code (never a 401: that means *our* session)."""
+    if amount_minor < MIN_ORDER_MINOR:
+        raise AppError("Amount must be at least Rs 1 (100 paise)", code="validation_error", status_code=422)
+    client = razorpay_client()
+    try:
+        return client.order.create({"amount": amount_minor, "currency": currency, "receipt": receipt, "notes": notes})
+    except Exception as exc:  # noqa: BLE001 - razorpay raises BadRequestError / ServerError / GatewayError
+        if "authentication" in str(exc).lower():
+            raise AppError(
+                "Razorpay rejected the API keys. Check RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET (test keys start with rzp_test_).",
+                code="payment_provider_auth",
+                status_code=502,
+            )
+        raise AppError(f"Payment provider error: {exc.__class__.__name__}", code="payment_provider_error", status_code=502)
+
+
+def confirm_with_razorpay(db: Session, tx: PaymentTransaction, payment_id: str) -> bool:
+    """Ask Razorpay (with our secret) whether the payment is captured; activate if so. The webhook remains the backup.
+
+    Returns True when the payment is now captured. Any error leaves activation to the webhook.
+    """
+    try:
+        payment = razorpay_client().payment.fetch(payment_id)
+    except Exception:  # noqa: BLE001 - provider unreachable or unknown id: the webhook will confirm later
+        return False
+    if (
+        not isinstance(payment, dict)
+        or payment.get("order_id") != tx.razorpay_order_id
+        or payment.get("status") != "captured"
+        or int(payment.get("amount") or 0) != tx.amount_minor
+    ):
+        return False
+    # populate_existing: re-read the row under the lock, so a webhook that just captured it is seen (no double credit)
+    locked = db.scalar(select(PaymentTransaction).where(PaymentTransaction.id == tx.id).with_for_update().execution_options(populate_existing=True))
+    if locked is None:
+        return False
+    activate_from_payment(db, locked, payment_id, int(payment.get("amount", 0)))
+    return locked.status == "captured"
 
 
 def set_client_factory(factory) -> None:
@@ -137,15 +181,9 @@ def checkout(body: CheckoutIn, ctx: TenantContext = Depends(require("billing:wri
     plan = db.scalar(select(Plan).where(Plan.code == body.plan_code, Plan.is_active.is_(True)))
     if plan is None or plan.price_minor <= 0:
         raise NotFound("Plan not available for purchase")
-    client = razorpay_client()
     tax, total = gst_breakup(plan.price_minor)
     tx_id = uuid.uuid4()
-    try:
-        order = client.order.create(
-            {"amount": total, "currency": plan.currency, "receipt": tx_id.hex[:40], "notes": {"tenant_id": str(ctx.tenant_id), "plan": plan.code}}
-        )
-    except Exception as exc:  # noqa: BLE001
-        raise AppError(f"Payment provider error: {exc.__class__.__name__}", code="payment_provider_error", status_code=502)
+    order = create_order(total, plan.currency, tx_id.hex[:40], {"tenant_id": str(ctx.tenant_id), "plan": plan.code})
     db.add(
         PaymentTransaction(
             id=tx_id,
@@ -181,6 +219,12 @@ def verify(body: VerifyIn, ctx: TenantContext = Depends(require("billing:write")
     if tx.status == "created":
         tx.status = "client_verified"
     db.commit()
+    if tx.status != "captured" and confirm_with_razorpay(db, tx, body.razorpay_payment_id):
+        db.commit()
+        return {"status": "captured", "message": "Payment confirmed."}
+    db.refresh(tx)
+    if tx.status == "captured":
+        return {"status": "captured", "message": "Payment confirmed."}
     return {"status": tx.status, "message": "Payment received; activation completes when Razorpay confirms capture."}
 
 

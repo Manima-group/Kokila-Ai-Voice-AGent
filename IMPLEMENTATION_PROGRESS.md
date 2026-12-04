@@ -102,3 +102,7 @@ PostgreSQL RLS · MFA + password reset · pgvector RAG and feedback review · vi
 ## 2026-12-03 — Retell error detail
 - Provider sync errors now include Retell's own reason (HTML stripped, any `key_…` masked, 200 chars max) plus a plain hint for 401/402/403/422, so "Retell API error 403" on the agent page says why.
 - Tests: `tests/test_retell_errors.py` (5). Full suite passes locally.
+
+## 2026-12-04 — Razorpay checkout gaps (branch `fix/razorpay-checkout-gaps`)
+- Existing integration audited against Razorpay Standard Checkout: order, modal, signature verify and webhook were present. Fixed: modal dismiss / payment.failed / post-payment errors in the UI; checkout no longer requires the webhook secret; verify confirms capture with Razorpay (amount, order, status) under a row lock; clear error for rejected keys; ₹1 minimum.
+- Tests: 5 new billing tests (fail before, pass after); full suite 130 passed. Live test-mode payment not run here (Razorpay API unreachable from the build sandbox).

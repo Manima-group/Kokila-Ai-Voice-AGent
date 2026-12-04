@@ -69,16 +69,11 @@ def topup(body: TopupIn, ctx: TenantContext = Depends(require("billing:write")),
     """Create a Razorpay order for a credit top-up. Credits are added only when Razorpay's signed webhook confirms capture."""
     if body.amount_minor < rates(db)["min_topup_minor"]:
         raise AppError("Top-up is below the minimum amount", code="validation_error", status_code=422)
-    from app.billing.router import razorpay_client
+    from app.billing.router import create_order
 
     tax, total = gst_breakup(body.amount_minor)
     tx_id = uuid.uuid4()
-    try:
-        order = razorpay_client().order.create(
-            {"amount": total, "currency": "INR", "receipt": tx_id.hex[:40], "notes": {"tenant_id": str(ctx.tenant_id), "purpose": "credits"}}
-        )
-    except Exception as exc:  # noqa: BLE001
-        raise AppError(f"Payment provider error: {exc.__class__.__name__}", code="payment_provider_error", status_code=502)
+    order = create_order(total, "INR", tx_id.hex[:40], {"tenant_id": str(ctx.tenant_id), "purpose": "credits"})
     db.add(
         PaymentTransaction(
             id=tx_id,
