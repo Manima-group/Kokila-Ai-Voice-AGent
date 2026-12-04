@@ -15,6 +15,7 @@ from sqlalchemy import select
 from app.contacts.models import Lead
 from app.credits.service import apply_entry
 from app.telephony.models import Call
+from app.telephony.store import runtime_setup
 from app.tenants.models import Tenant
 from app.voice.base import AgentSpec, OutboundRequest, ProviderError
 from app.voice.providers import sarvam
@@ -239,6 +240,7 @@ def test_test_call_goes_through_sarvam_and_result_lands_in_kokila(client, db, sv
     variables = body["app_config"]["agent_variables"]
     assert "Acme Realty" in variables["kokila_instructions"] and variables["kokila_company"] == "Acme Realty"
     assert variables["kokila_tools"] == "capture_lead,book_appointment"
+    assert set(variables) == set(runtime_setup("https://x")["agent_variables"])  # Sarvam rejects unknown variables
     assert sarvam.read_tool_token(variables["kokila_tool_token"]) == (tid, agent["id"])
     assert body["app_config"]["app_overrides"] == {"initial_bot_message": variables["kokila_greeting"], "initial_language_name": "English"}
     assert body["app_config"]["connection_config"] == {"connection_id": "conn-exotel-001", "agent_phone_number": AGENT_NUMBER}
