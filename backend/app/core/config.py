@@ -1,7 +1,7 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field, model_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _INSECURE = {"", "change-me", "dev-secret-change-me"}
@@ -88,6 +88,11 @@ class Settings(BaseSettings):
     rate_limit_webhook_per_minute: int = 600
 
     raw_event_retention_days: int = 30
+
+    @field_validator("sarvam_runtime_app_version", mode="before")
+    @classmethod
+    def _blank_version(cls, v: object) -> object:
+        return 0 if isinstance(v, str) and not v.strip() else v  # a blank line in .env means "not set yet"
 
     @model_validator(mode="after")
     def _validate_production(self) -> "Settings":
