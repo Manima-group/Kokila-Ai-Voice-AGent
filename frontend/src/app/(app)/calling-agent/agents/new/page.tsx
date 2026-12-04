@@ -3,7 +3,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 
 import { Badge, ErrorBox, Field, Loading, PageHeader } from "@/components/ui";
@@ -141,8 +141,8 @@ function TemplateFlow({ templates }: { templates: Templates }) {
   const router = useRouter();
   const [step, setStep] = useState(1);
   const [error, setError] = useState<unknown>(null);
-  const { register, handleSubmit, watch, setValue, formState } = useForm<Form>({ resolver: zodResolver(schema), defaultValues: { template: "", channel: "bulk", voice_tier: "standard" } });
-  const template = watch("template");
+  const { register, handleSubmit, control, setValue, formState } = useForm<Form>({ resolver: zodResolver(schema), defaultValues: { template: "", channel: "bulk", voice_tier: "standard" } });
+  const template = useWatch({ control, name: "template" });
   const submit = handleSubmit(async (v) => {
     setError(null);
     try {
