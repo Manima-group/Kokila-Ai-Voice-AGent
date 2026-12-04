@@ -88,7 +88,9 @@ SARVAM_RUNTIME_APP_ID=<the agent's ID>
 SARVAM_RUNTIME_APP_VERSION=<its version>
 ```
 `/ready` must now show `"sarvam_missing": []`. When you improve the runtime agent later, publish a new version in
-Sarvam and update `SARVAM_RUNTIME_APP_VERSION`; agents pick it up the next time they are published.
+Sarvam (**Commit**), set `SARVAM_RUNTIME_APP_VERSION` to the new number and recreate api/worker/beat; every call uses it
+from then on (no need to republish Kokila agents). Sarvam rejects a call that sends a variable the version lacks, so add
+variables before committing.
 
 ### A6. Stock numbers (each time you buy one)
 1. Buy or import the number in Sarvam (A2).

@@ -13,8 +13,10 @@ import pytest
 from sqlalchemy import select
 
 from app.contacts.models import Lead
+from app.core.config import get_settings
 from app.credits.service import apply_entry
 from app.telephony.models import Call
+from app.telephony.store import runtime_setup
 from app.tenants.models import Tenant
 from app.voice.base import AgentSpec, OutboundRequest, ProviderError
 from app.voice.providers import sarvam
@@ -228,7 +230,7 @@ def test_not_configured(monkeypatch):
 
 
 # ---- Outbound ------------------------------------------------------------------------------------------------------
-def test_test_call_goes_through_sarvam_and_result_lands_in_kokila(client, db, sv):
+def test_test_call_goes_through_sarvam_and_result_lands_in_kokila(client, db, sv, monkeypatch):
     h, tid, agent = _tenant(client, db)
     r = client.post("/api/v1/calls/test", json={"agent_id": agent["id"], "to_number": CALLER, "from_number": AGENT_NUMBER}, headers=h)
     assert r.status_code == 200, r.text
@@ -239,8 +241,14 @@ def test_test_call_goes_through_sarvam_and_result_lands_in_kokila(client, db, sv
     variables = body["app_config"]["agent_variables"]
     assert "Acme Realty" in variables["kokila_instructions"] and variables["kokila_company"] == "Acme Realty"
     assert variables["kokila_tools"] == "capture_lead,book_appointment"
+    assert set(variables) == set(runtime_setup("https://x")["agent_variables"])  # Sarvam rejects unknown variables
     assert sarvam.read_tool_token(variables["kokila_tool_token"]) == (tid, agent["id"])
     assert body["app_config"]["app_overrides"] == {"initial_bot_message": variables["kokila_greeting"], "initial_language_name": "English"}
+    # Manima commits a new runtime version in Sarvam: the next call uses it without republishing the Kokila agent.
+    monkeypatch.setattr(get_settings(), "sarvam_runtime_app_version", 4)
+    r = client.post("/api/v1/calls/test", json={"agent_id": agent["id"], "to_number": CALLER, "from_number": AGENT_NUMBER}, headers=h)
+    assert r.status_code == 200, r.text
+    assert sv.outbound_bodies[-1]["app_config"]["app_version"] == 4
     assert body["app_config"]["connection_config"] == {"connection_id": "conn-exotel-001", "agent_phone_number": AGENT_NUMBER}
     assert body["user_config"] == {"user_phone_number": CALLER}
     assert body["webhook_config"]["url"] == f"http://testserver/api/v1/webhooks/sarvam?token={sarvam.url_token(SECRET)}"

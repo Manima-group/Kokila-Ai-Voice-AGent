@@ -263,7 +263,9 @@ class SarvamVoiceProvider(VoiceProvider):
     # ---- calls -----------------------------------------------------------------------------------------------
     def initiate_outbound_call(self, req: OutboundRequest) -> str:
         self.require_configured()
-        app_id, version = split_agent_ref(req.provider_agent_id)
+        split_agent_ref(req.provider_agent_id)  # a Kokila agent published for Sarvam
+        s = get_settings()
+        app_id, version = s.sarvam_runtime_app_id, s.sarvam_runtime_app_version  # always dial the current runtime version
         variables, overrides = call_context(req.provider_agent_id, req.from_number)  # checks before anything is reserved
         from app.core.ratelimit import get_redis
 
@@ -427,8 +429,7 @@ def agent_variables(db: Any, tenant: Any, agent: Any) -> tuple[dict[str, str], d
         "kokila_tools": ",".join(cfg.get("allowed_tools") or []),
         "kokila_transfer_number": (cfg.get("escalation") or {}).get("transfer_number") or "",
         "kokila_tool_token": make_tool_token(str(tenant.id), str(agent.id)),
-        "company_name": tenant.name,
-    }
+    }  # exactly the runtime agent's variables: Sarvam rejects a call that sends any variable the agent lacks
     overrides = {"initial_bot_message": spec.greeting, "initial_language_name": LANG_NAMES.get(spec.language, "English")}
     return variables, overrides
 
