@@ -129,4 +129,6 @@ def ready() -> JSONResponse:
     content: dict[str, object] = {"status": "ready" if ok else "not_ready", **checks, "voice_provider": settings.voice_provider}
     if settings.voice_provider == "kokila":
         content["voice_engine_missing"] = settings.voice_engine_missing()  # setting names only, never values
+    if settings.voice_provider == "sarvam":
+        content["sarvam_missing"] = settings.sarvam_missing()  # setting names only, never values
     return JSONResponse(status_code=200 if ok else 503, content=content)

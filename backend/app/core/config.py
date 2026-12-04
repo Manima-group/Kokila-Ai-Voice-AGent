@@ -27,7 +27,7 @@ class Settings(BaseSettings):
     cookie_secure: bool = False
 
     # Voice
-    voice_provider: Literal["mock", "retell", "kokila"] = "mock"
+    voice_provider: Literal["mock", "retell", "kokila", "sarvam"] = "mock"
     retell_api_key: str = ""
     mock_webhook_secret: str = "mock-webhook-secret-dev"
 
@@ -42,6 +42,14 @@ class Settings(BaseSettings):
     voice_engine_llm: Literal["sarvam", "openai"] = "sarvam"
     voice_engine_llm_model: str = ""  # default per LLM: sarvam-105b | gpt-4.1-mini
     voice_engine_tts_model: str = "bulbul:v3"
+
+    # Sarvam hosted voice agents (VOICE_PROVIDER=sarvam): agents are built in Sarvam, Kokila places the calls and
+    # receives every result. SARVAM_API_KEY above is reused. IDs come from the Sarvam dashboard.
+    sarvam_api_base: str = "https://apps.sarvam.ai/api"
+    sarvam_org_id: str = ""
+    sarvam_workspace_id: str = ""
+    sarvam_connection_id: str = ""  # Deploy > Phone Numbers > your telephony connection (e.g. Exotel)
+    sarvam_webhook_secret: str = ""  # signing secret of the Kokila webhook saved in Sarvam (Settings > Webhooks)
     # Meta Lead Ads: Graph API version used to fetch lead details (per lead source page token)
     meta_graph_version: str = "v23.0"
     rate_limit_intake_per_minute: int = 120
@@ -93,6 +101,8 @@ class Settings(BaseSettings):
                 problems += [f"{n} is required when VOICE_PROVIDER=kokila" for n in self.voice_engine_missing()]
                 if len(self.voice_engine_secret) < 32:
                     problems.append("VOICE_ENGINE_SECRET must be at least 32 characters")
+            if self.voice_provider == "sarvam":
+                problems += [f"{n} is required when VOICE_PROVIDER=sarvam" for n in self.sarvam_missing()]
             if not self.cookie_secure:
                 problems.append("COOKIE_SECURE must be true in production")
             if problems:
@@ -110,6 +120,17 @@ class Settings(BaseSettings):
         }
         if self.voice_engine_llm == "openai":
             need["OPENAI_API_KEY"] = self.openai_api_key
+        return [k for k, v in need.items() if not v]
+
+    def sarvam_missing(self) -> list[str]:
+        """Names of settings Sarvam hosted agents still need (empty = configured)."""
+        need = {
+            "SARVAM_API_KEY": self.sarvam_api_key,
+            "SARVAM_ORG_ID": self.sarvam_org_id,
+            "SARVAM_WORKSPACE_ID": self.sarvam_workspace_id,
+            "SARVAM_CONNECTION_ID": self.sarvam_connection_id,
+            "SARVAM_WEBHOOK_SECRET": self.sarvam_webhook_secret,
+        }
         return [k for k, v in need.items() if not v]
 
     @property

@@ -72,11 +72,16 @@ def main() -> None:
     sa = sub.add_parser("create-superadmin")
     sa.add_argument("--email", required=True)
     sub.add_parser("seed-dev")
+    sub.add_parser("sarvam-webhook-url", help="Print the Kokila webhook URL to paste into Sarvam")
     args = p.parse_args()
     if args.cmd == "create-superadmin":
         create_superadmin(args.email)
     elif args.cmd == "seed-dev":
         seed_dev()
+    elif args.cmd == "sarvam-webhook-url":
+        from app.voice.providers.sarvam import webhook_url
+
+        print(webhook_url())
 
 
 if __name__ == "__main__":

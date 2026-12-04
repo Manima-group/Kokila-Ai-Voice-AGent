@@ -1,7 +1,7 @@
 import uuid
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -88,12 +88,41 @@ def get_call(call_id: uuid.UUID, ctx: TenantContext = Depends(require("calls:rea
             transcript=call.transcript,
             transcript_segments=call.transcript_segments,
             extracted={k: v for k, v in (call.extracted or {}).items() if not k.startswith("_")},
-            recording_url=call.recording_url,
+            recording_url=_recording_url(call),
             provider_cost_minor=call.provider_cost_minor,
         )
     else:
         out.update(from_number=mask_phone(call.from_number), to_number=mask_phone(call.to_number), transcript=None)
     return out
+
+
+def _recording_url(call: Call) -> str | None:
+    if call.provider == "sarvam" and (call.extracted or {}).get("_sarvam_interaction_id"):
+        return f"/api/v1/calls/{call.id}/recording"  # streamed from Sarvam through Kokila (the Sarvam key stays server-side)
+    return call.recording_url
+
+
+@router.get("/{call_id}/recording")
+def recording(call_id: uuid.UUID, ctx: TenantContext = Depends(require("calls:transcript")), db: Session = Depends(get_db)) -> Response:
+    """Call recording for calls carried by Sarvam, fetched from Sarvam's analytics API."""
+    call = get_owned(db, Call, call_id, ctx)
+    extracted = call.extracted or {}
+    interaction_id, app_id = extracted.get("_sarvam_interaction_id"), extracted.get("_sarvam_app_id")
+    if call.provider != "sarvam" or not interaction_id or not app_id:
+        raise AppError("No recording for this call", code="not_found", status_code=404)
+    provider = get_provider("sarvam")
+    try:
+        content, media_type = provider.fetch_recording(app_id, interaction_id)  # type: ignore[attr-defined]
+    except ProviderError as exc:
+        raise AppError(f"Recording unavailable: {exc}", code="provider_error", status_code=502)
+    audit_ctx(db, ctx, "call.recording_accessed", "call", call.id)
+    db.commit()
+    ext = "mp3" if "mpeg" in media_type else "wav"
+    return Response(
+        content,
+        media_type=media_type,
+        headers={"Content-Disposition": f'attachment; filename="call-{call.id}.{ext}"', "Cache-Control": "private, no-store"},
+    )
 
 
 @router.post("/{call_id}/terminate")

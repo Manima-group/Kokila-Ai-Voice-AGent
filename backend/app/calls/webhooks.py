@@ -29,7 +29,7 @@ from app.voice.registry import get_provider
 log = logging.getLogger("kokila.webhooks")
 router = APIRouter(prefix="/webhooks", tags=["webhooks"], dependencies=[Depends(webhook_rate_limit)])
 SIG_HEADER = "x-retell-signature"
-VOICE_PROVIDERS = ("retell", "mock", "kokila")
+VOICE_PROVIDERS = ("retell", "mock", "kokila", "sarvam")
 
 
 def _provider_for(db: Session, provider: str, account_id: uuid.UUID | None) -> tuple[VoiceProvider, str]:
@@ -172,15 +172,29 @@ def process_stored_event(db: Session, event_id: uuid.UUID) -> str:
         return "failed"
 
 
-def receive(provider_name: str, account_id: uuid.UUID | None, raw: bytes, signature: str | None) -> dict:
+Credentials = str | None | dict[str, dict[str, str]]
+
+
+def _signature(provider: VoiceProvider, credentials: Credentials) -> str | None:
+    """Request credentials are passed as {"headers", "query"}; each provider picks what it signs with."""
+    if isinstance(credentials, dict):
+        return provider.signature_from(credentials.get("headers", {}), credentials.get("query", {}))
+    return credentials
+
+
+def _credentials(request: Request) -> dict[str, dict[str, str]]:
+    return {"headers": {k.lower(): v for k, v in request.headers.items()}, "query": dict(request.query_params)}
+
+
+def receive(provider_name: str, account_id: uuid.UUID | None, raw: bytes, signature: Credentials) -> dict:
     """Verify, store durably, dedupe and apply one provider event (or answer a call_inbound)."""
     return _receive(provider_name, account_id, raw, signature)
 
 
-def _receive(provider_name: str, account_id: uuid.UUID | None, raw: bytes, signature: str | None) -> dict:
+def _receive(provider_name: str, account_id: uuid.UUID | None, raw: bytes, signature: Credentials) -> dict:
     with SessionLocal() as db:
         provider, route_key = _provider_for(db, provider_name, account_id)
-        payload = _verified_payload(provider, raw, signature)
+        payload = _verified_payload(provider, raw, _signature(provider, signature))
         if payload.get("event") == "call_inbound":
             return _handle_inbound(db, provider, route_key, payload)
         try:
@@ -200,13 +214,13 @@ def _receive(provider_name: str, account_id: uuid.UUID | None, raw: bytes, signa
 @router.post("/{provider}")
 async def provider_webhook(provider: str, request: Request) -> dict:
     raw = await request.body()
-    return await run_in_threadpool(_receive, provider, None, raw, request.headers.get(SIG_HEADER))
+    return await run_in_threadpool(_receive, provider, None, raw, _credentials(request))
 
 
 @router.post("/{provider}/accounts/{account_id}")
 async def provider_account_webhook(provider: str, account_id: uuid.UUID, request: Request) -> dict:
     raw = await request.body()
-    return await run_in_threadpool(_receive, provider, account_id, raw, request.headers.get(SIG_HEADER))
+    return await run_in_threadpool(_receive, provider, account_id, raw, _credentials(request))
 
 
 def run_tool(db: Session, provider_name: str, provider: VoiceProvider, route_key: str, call_obj: object, tool: str, args: object) -> dict:

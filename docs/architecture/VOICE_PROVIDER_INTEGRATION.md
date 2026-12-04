@@ -13,6 +13,9 @@
 ## MockVoiceProvider (`voice/providers/mock.py`)
 Deterministic, offline, refuses to run when `ENVIRONMENT=production`. Emits Retell-shaped payloads signed with `MOCK_WEBHOOK_SECRET` using the SDK's signing helper, so tests exercise the real verification → dedupe → state-machine path. Calls are flagged `is_mock` and excluded from billing and default analytics.
 
+## SarvamVoiceProvider (`voice/providers/sarvam.py`)
+Sarvam hosted voice agents. The agent is built in Sarvam and linked by `sarvam_app_id` + `sarvam_app_version` in the agent config (`provider_agent_id = "<app_id>@<version>"`). Outbound uses Sarvam's instant-outbound API; results arrive at `/webhooks/sarvam` (signed saved webhook, or a token derived from `SARVAM_WEBHOOK_SECRET` on Kokila's own outbound URL) and become one `call_analyzed`/`call_ended` event. Inbound is answered by a Sarvam inbound deployment and resolved by `agent_phone_number`. Recordings are streamed via `GET /calls/{id}/recording`. No live-call termination API. Setup: `docs/SARVAM_GO_LIVE.md`.
+
 ## Tenant-owned credentials
 `POST /api/v1/provider-accounts` stores a tenant's Retell key encrypted (Fernet). Numbers on that account use route key `retell:<account_id>` and webhooks at `/webhooks/retell/accounts/{id}` (verified with that tenant's key).
 

@@ -6,7 +6,7 @@ import { useState } from "react";
 
 import { Badge, ErrorBox, Loading, PageHeader } from "@/components/ui";
 import { useApi } from "@/hooks/useApi";
-import { api, fmtDate } from "@/lib/api";
+import { api, download, fmtDate } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import type { Call } from "@/types";
 
@@ -85,7 +85,9 @@ export default function CallDetail() {
               <dt className="text-muted">Provider</dt><dd>{c.provider}</dd>
             </dl>
             {c.contact_id && <Link className="btn-secondary mt-4 w-full" href={`/calling-agent/contacts/${c.contact_id}`}>Open contact</Link>}
-            {c.recording_url && <a className="btn-secondary mt-2 w-full" href={c.recording_url} target="_blank" rel="noreferrer">Recording</a>}
+            {c.recording_url && (c.recording_url.startsWith("/api/v1/")
+              ? <button className="btn-secondary mt-2 w-full" onClick={() => download(c.recording_url!.slice("/api/v1".length), `call-${id}.wav`).catch(setError)}>Download recording</button>
+              : <a className="btn-secondary mt-2 w-full" href={c.recording_url} target="_blank" rel="noreferrer">Recording</a>)}
           </div>
           {c.extracted && Object.keys(c.extracted).length > 0 && (
             <div className="card text-sm">
