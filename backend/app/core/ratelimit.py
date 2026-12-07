@@ -23,8 +23,17 @@ class RateLimited(AppError):
     code = "rate_limited"
 
 
+class RateLimiterUnavailable(AppError):
+    status_code = 503
+    code = "service_unavailable"
+
+
 def check_rate_limit(key: str, limit: int, window_seconds: int = 60) -> None:
-    """Fixed-window limiter in Redis. Fails open (logged) if Redis is unreachable."""
+    """Fixed-window limiter in Redis.
+
+    If Redis is unreachable: production refuses the request (fail closed, so logins and webhooks are never left
+    unthrottled); development allows it with a warning so local work is not blocked.
+    """
     bucket = f"rl:{key}:{int(time.time() // window_seconds)}"
     try:
         r = get_redis()
@@ -32,7 +41,10 @@ def check_rate_limit(key: str, limit: int, window_seconds: int = 60) -> None:
         if count == 1:
             r.expire(bucket, window_seconds + 1)
     except redis.RedisError:
-        log.warning("rate limiter unavailable; allowing request", extra={"key": key})
+        if get_settings().environment == "production":
+            log.error("rate limiter unavailable; refusing request", extra={"key": key})
+            raise RateLimiterUnavailable("Kokila is temporarily unavailable. Please try again in a minute.") from None
+        log.warning("rate limiter unavailable; allowing request (development)", extra={"key": key})
         return
     if int(count) > limit:  # type: ignore[arg-type]
         raise RateLimited("Too many requests, slow down")

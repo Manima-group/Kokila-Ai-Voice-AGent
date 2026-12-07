@@ -1,5 +1,20 @@
 # Implementation Progress
 
+## Checkpoint — 8 Dec 2026 (night) · account security (branch `feature/auth-hardening`, stacked on #18)
+Built: TOTP two-factor login with recovery codes and Super Admin enforcement in production; password reset by email
+(stdlib SMTP, dev log fallback, production config guard); rate limiter fails closed in production. Migration 0008.
+In Sarvam (MCP): `Kokila-runtime` version 4 speaks `{{kokila_greeting}}` in all 12 languages (verified in the stored
+config) and no longer asks the agent to state outcome variables.
+
+| Check | Result |
+|---|---|
+| `pytest -q` (PostgreSQL 16, Redis 7; migrations up→down→up) | 161 passed, 0 failed (8 new in `test_auth_hardening.py`) |
+| TOTP | RFC 6238 test vectors at T=59, 1111111109, 1234567890 match |
+| `ruff`, `mypy app`, `tsc --noEmit`, `npm run lint` | pass (1 known lint warning) |
+
+Not verified: a real email through SMTP (no keys yet); the screens in a browser; a live call on runtime version 4.
+
+
 ## Checkpoint — 8 Dec 2026 · lead stage and requirement from Sarvam (branch `feature/lead-outcome-from-sarvam`)
 Sarvam's `Kokila-runtime` agent extracted only `call_summary`, so calls arrived without an outcome or requirement and
 leads were never sorted. Version 3 of the runtime agent (committed in Sarvam through its MCP server on 8 Dec) adds

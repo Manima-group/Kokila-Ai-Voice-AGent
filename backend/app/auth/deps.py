@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.auth.rbac import has_permission
+from app.core.config import get_settings
 from app.core.errors import Forbidden, NotFound, Unauthorized
 from app.core.security import decode_access_token
 from app.db.session import get_db
@@ -47,6 +48,8 @@ def current_principal(request: Request, db: Session = Depends(get_db)) -> Princi
     user = db.get(User, uuid.UUID(payload["sub"]))
     if not user or not user.is_active:
         raise Unauthorized("User inactive")
+    if user.password_changed_at and int(payload.get("iat", 0)) < int(user.password_changed_at.timestamp()):
+        raise Unauthorized("Your password was changed. Sign in again.", code="token_revoked")
     return Principal(user=user, ip=request.client.host if request.client else "")
 
 
@@ -103,6 +106,8 @@ def require_capability(*keys: str):
 def require_superadmin(principal: Principal = Depends(current_principal)) -> Principal:
     if not principal.user.is_superadmin:
         raise Forbidden("Super admin only")
+    if get_settings().environment == "production" and not principal.user.mfa_enabled_at:
+        raise Forbidden("Turn on two-factor login (profile menu > Security) to use Super Admin", code="mfa_required")
     return principal
 
 

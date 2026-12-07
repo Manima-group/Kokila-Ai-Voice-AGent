@@ -15,6 +15,7 @@ from app.core.errors import Conflict, Unauthorized
 from app.core.ratelimit import auth_rate_limit, client_ip
 from app.core.security import (
     create_access_token,
+    create_mfa_token,
     hash_password,
     new_refresh_token,
     sha256_hex,
@@ -53,6 +54,11 @@ class TokenOut(BaseModel):
     access_token: str
     token_type: str = "bearer"
     expires_in: int
+
+
+class MfaChallengeOut(BaseModel):
+    mfa_required: bool = True
+    mfa_token: str  # 5 minutes; send it with the authenticator code to POST /auth/mfa/verify
 
 
 def _slugify(name: str) -> str:
@@ -100,8 +106,8 @@ def register(body: RegisterIn, request: Request, response: Response, db: Session
     return out
 
 
-@router.post("/login", response_model=TokenOut, dependencies=[Depends(auth_rate_limit)])
-def login(body: LoginIn, request: Request, response: Response, db: Session = Depends(get_db)) -> TokenOut:
+@router.post("/login", response_model=TokenOut | MfaChallengeOut, dependencies=[Depends(auth_rate_limit)])
+def login(body: LoginIn, request: Request, response: Response, db: Session = Depends(get_db)) -> TokenOut | MfaChallengeOut:
     user = db.scalar(select(User).where(User.email == body.email.lower()))
     now = datetime.now(UTC)
     if user and user.locked_until and user.locked_until > now:
@@ -115,6 +121,11 @@ def login(body: LoginIn, request: Request, response: Response, db: Session = Dep
             audit(db, "auth.login_failed", actor_user_id=user.id, ip=client_ip(request))
             db.commit()
         raise Unauthorized("Invalid email or password", code="invalid_credentials")
+    if user.mfa_enabled_at:
+        # Password was right; the session is issued only after the authenticator code (POST /auth/mfa/verify).
+        audit(db, "auth.mfa_challenged", actor_user_id=user.id, ip=client_ip(request))
+        db.commit()
+        return MfaChallengeOut(mfa_token=create_mfa_token(user.id))
     user.failed_logins = 0
     user.last_login_at = now
     audit(db, "auth.login", actor_user_id=user.id, ip=client_ip(request))
@@ -178,6 +189,7 @@ def me(principal: Principal = Depends(current_principal), db: Session = Depends(
         "email": principal.user.email,
         "full_name": principal.user.full_name,
         "is_superadmin": principal.user.is_superadmin,
+        "mfa_enabled": principal.user.mfa_enabled_at is not None,
         "memberships": [
             {
                 "tenant_id": str(t.id),
