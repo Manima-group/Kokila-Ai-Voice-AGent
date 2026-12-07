@@ -1,5 +1,17 @@
 # Implementation Progress
 
+## Checkpoint — 7 Dec 2026 · Sarvam outbound webhook URL (branch `fix/sarvam-outbound-webhook-url`)
+Root cause of `Sarvam API error 422: webhook_config.url: Field required`: with `SARVAM_WEBHOOK_ID` set, outbound calls
+sent `{webhook_id, metadata}` without `url`. Outbound now always sends the tokened inline URL.
+
+| Check | Result |
+|---|---|
+| `pytest -q` (PostgreSQL 16, Redis 7) | 150 passed, 0 failed (1 new regression test) |
+| `ruff check`, `ruff format --check`, `mypy app` | pass |
+
+Not verified: a live Sarvam call after the fix (needs the user's Sarvam connection and a public URL).
+
+
 ## Checkpoint — 4 Dec 2026 · agent tools for external voice agents (branch `feature/external-agent-tools`)
 A Sarvam hosted agent's API tool (or any HTTP-tool agent platform) can write into a Kokila workspace through
 `POST /api/v1/public/tools/{capture_lead|check_availability|book_appointment|record_opt_out|request_human_transfer}`,

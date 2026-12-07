@@ -48,8 +48,11 @@ Copy the connection ID → `SARVAM_CONNECTION_ID`.
 
 ### A3. Webhook
 Sarvam → Settings → Webhooks → Add webhook: name `kokila`, URL `https://<your Kokila API host>/api/v1/webhooks/sarvam`.
-Copy the signing secret (shown once, starts `whsec_`) → `SARVAM_WEBHOOK_SECRET`, and the webhook's ID →
-`SARVAM_WEBHOOK_ID` (then Sarvam signs every delivery).
+Copy the signing secret (shown once, starts `whsec_`) → `SARVAM_WEBHOOK_SECRET`. Kokila signs the webhook URL it gives
+Sarvam with a token derived from this secret, and checks `Sarvam-Signature` on signed deliveries.
+`SARVAM_WEBHOOK_ID` is optional and not used for calls: Sarvam's instant-outbound API needs an inline webhook URL, so
+Kokila always sends `{PUBLIC_BASE_URL}/api/v1/webhooks/sarvam?token=…`. `PUBLIC_BASE_URL` must therefore be the live
+public URL of the API (not a placeholder), and it must be updated if a quick tunnel restarts.
 
 ### A4. Configure Kokila (first pass)
 ```dotenv
