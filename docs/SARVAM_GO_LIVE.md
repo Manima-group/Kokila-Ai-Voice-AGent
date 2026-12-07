@@ -54,6 +54,22 @@ Sarvam with a token derived from this secret, and checks `Sarvam-Signature` on s
 Kokila always sends `{PUBLIC_BASE_URL}/api/v1/webhooks/sarvam?token=…`. `PUBLIC_BASE_URL` must therefore be the live
 public URL of the API (not a placeholder), and it must be updated if a quick tunnel restarts.
 
+### A3b. Post-call fields on the runtime agent (lead stage and requirement)
+Kokila sorts each lead from what Sarvam extracts after the call. On `kokila-runtime`, add these agent variables with
+**Update after interaction** on (Super Admin → Voice platform shows the same list):
+
+| Variable | Type | Used for |
+|---|---|---|
+| `outcome` | enum: interested, qualified, not_interested, callback_requested, appointment_requested, appointment_confirmed, voicemail, human_transfer, do_not_call | Call outcome and the lead's stage and score |
+| `customer_name` | string | Contact name (if empty) |
+| `interest`, `budget`, `timeline` | string | Lead details |
+| `callback_at` | string, ISO 8601 India time | Lead's next follow-up (and campaign retry time) |
+| `sentiment` | enum: positive, neutral, negative | Call sentiment |
+| `call_summary` | string | Call summary and the lead timeline |
+
+Commit the agent and set `SARVAM_RUNTIME_APP_VERSION` to the new version. Kokila ignores the variables it sends in
+(`kokila_*`, `company_name`, `user_name`), so the prompt and tool token never reach a lead.
+
 ### A4. Configure Kokila (first pass)
 ```dotenv
 PUBLIC_BASE_URL=https://api.your-domain.in      # public HTTPS, Sarvam calls it

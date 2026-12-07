@@ -94,7 +94,10 @@ def apply_outcome_to_lead(
     if outcome:
         lead.last_outcome = outcome
     if outcome == "callback_requested":
-        lead.next_follow_up_at = datetime.now(UTC) + timedelta(days=1)
+        from app.campaigns.service import parse_callback_at
+
+        asked = parse_callback_at((analysis or {}).get("callback_at"), datetime.now(UTC))
+        lead.next_follow_up_at = asked or datetime.now(UTC) + timedelta(days=1)
         db.add(
             LeadActivity(
                 tenant_id=tenant_id, lead_id=lead.id, kind="task", body="Callback requested by customer", due_at=lead.next_follow_up_at, call_id=call_id
@@ -111,7 +114,11 @@ def apply_outcome_to_lead(
                 due_at=datetime.now(UTC) + timedelta(hours=2),
             )
         )
+    name = (analysis or {}).get("customer_name")
+    if isinstance(name, str) and name.strip() and not contact.name:
+        contact.name = name.strip()[:200]
     if analysis:
-        lead.qualification = {**(lead.qualification or {}), **{k: v for k, v in analysis.items() if k != "outcome"}}
+        fields = {k: v for k, v in analysis.items() if k not in ("outcome", "customer_name") and not k.startswith("_")}
+        lead.qualification = {**(lead.qualification or {}), **fields}
     db.add(LeadActivity(tenant_id=tenant_id, lead_id=lead.id, kind="call", body=summary or f"Call outcome: {outcome}", call_id=call_id))
     return lead

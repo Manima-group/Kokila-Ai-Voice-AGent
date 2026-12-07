@@ -1,5 +1,19 @@
 # Implementation Progress
 
+## Checkpoint — 8 Dec 2026 · lead stage and requirement from Sarvam (branch `feature/lead-outcome-from-sarvam`)
+Sarvam's `Kokila-runtime` agent extracted only `call_summary`, so calls arrived without an outcome or requirement and
+leads were never sorted. Version 3 of the runtime agent (committed in Sarvam through its MCP server on 8 Dec) adds
+post-call `outcome`, `customer_name`, `interest`, `budget`, `timeline`, `callback_at`, `sentiment`. Kokila now drops the
+echoed input variables, applies `callback_at` to the follow-up and `customer_name` to the contact.
+
+| Check | Result |
+|---|---|
+| `pytest -q` (PostgreSQL 16, Redis 7) | 151 passed, 0 failed (1 new) |
+| `ruff check`, `ruff format --check`, `mypy app` | pass |
+
+Pending: set `SARVAM_RUNTIME_APP_VERSION=3` and place a live call to confirm the fields arrive.
+
+
 ## Checkpoint — 7 Dec 2026 · Sarvam outbound webhook URL (branch `fix/sarvam-outbound-webhook-url`)
 Root cause of `Sarvam API error 422: webhook_config.url: Field required`: with `SARVAM_WEBHOOK_ID` set, outbound calls
 sent `{webhook_id, metadata}` without `url`. Outbound now always sends the tokened inline URL.

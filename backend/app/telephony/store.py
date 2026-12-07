@@ -198,6 +198,19 @@ def runtime_setup(base_url: str) -> dict:
             "kokila_transfer_number",
             "kokila_tool_token",
         ],
+        # Filled by Sarvam after each call (update_post_interaction) and read back by Kokila from the call webhook:
+        # outcome moves the lead's stage, customer_name names the contact, the rest land in the lead's details.
+        "post_call_variables": {
+            "outcome": "enum: interested | qualified | not_interested | callback_requested | appointment_requested | "
+            "appointment_confirmed | voicemail | human_transfer | do_not_call",
+            "customer_name": "caller's name",
+            "interest": "what the caller wants, in English",
+            "budget": "amount mentioned",
+            "timeline": "when they need it",
+            "callback_at": "ISO 8601 India time, if a callback was asked for",
+            "sentiment": "enum: positive | neutral | negative",
+            "call_summary": "1-2 line summary",
+        },
         "tools": tools,
         "workspace_secret": {"name": "KOKILA_TOOL_KEY", "value": tool_key()},
     }
