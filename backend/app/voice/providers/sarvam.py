@@ -110,9 +110,10 @@ def url_token(secret: str | None = None) -> str:
 
 
 def webhook_config(metadata: dict[str, Any]) -> dict[str, Any]:
-    """Saved (signed) webhook when SARVAM_WEBHOOK_ID is set, else Kokila's tokened URL."""
-    wid = get_settings().sarvam_webhook_id
-    return {"webhook_id": wid, "metadata": metadata} if wid else {"url": webhook_url(), "metadata": metadata}
+    """Webhook for an instant-outbound call. Sarvam requires an inline ``url`` here (a saved ``webhook_id`` alone is
+    refused with 422 "webhook_config.url: Field required"), so it is always Kokila's tokened URL. SARVAM_WEBHOOK_ID
+    only applies to saved webhooks configured in Sarvam's console, which arrive signed."""
+    return {"url": webhook_url(), "metadata": metadata}
 
 
 def webhook_url() -> str:

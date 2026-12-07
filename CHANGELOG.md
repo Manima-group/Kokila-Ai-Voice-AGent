@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.6.1] — 2026-12-07 — Sarvam outbound webhook fix
+### Fixed
+- Calls through Sarvam failed with `422 webhook_config.url: Field required` when `SARVAM_WEBHOOK_ID` was set. Kokila
+  now always sends Sarvam its tokened webhook URL for outbound calls; `SARVAM_WEBHOOK_ID` is optional.
+
 ## [0.6.0] — 2026-12-04 — Sarvam behind Kokila
 ### Added
 - `VOICE_PROVIDER=sarvam`: customers only ever use Kokila; Manima's Sarvam workspace carries the calls.

@@ -475,3 +475,13 @@ def test_admin_voice_setup(client, db, sv):
     line = client.get(f"/api/v1/admin/numbers/{stocked['id']}/line-setup", headers=root).json()
     assert line["on_start_tool"]["body"]["line_token"] == sarvam.line_token(AGENT_NUMBER, SECRET)
     assert client.get("/api/v1/admin/numbers", headers=root).json()[0]["line_ready"] is True
+
+
+def test_outbound_webhook_always_inline_url_even_with_saved_webhook_id(monkeypatch):
+    """Sarvam's instant outbound requires webhook_config.url; a saved webhook id alone is refused with 422."""
+    s = get_settings()
+    monkeypatch.setattr(s, "sarvam_webhook_secret", SECRET)
+    monkeypatch.setattr(s, "sarvam_webhook_id", "wh_saved_123")
+    monkeypatch.setattr(s, "public_base_url", "https://k.example.com")
+    cfg = sarvam.webhook_config({"kokila_tenant_id": "t1"})
+    assert cfg == {"url": f"https://k.example.com/api/v1/webhooks/sarvam?token={sarvam.url_token(SECRET)}", "metadata": {"kokila_tenant_id": "t1"}}
