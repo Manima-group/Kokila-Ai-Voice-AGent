@@ -45,6 +45,23 @@ def decode_access_token(token: str) -> dict:
     return payload
 
 
+MFA_TOKEN_MINUTES = 5
+
+
+def create_mfa_token(user_id: uuid.UUID) -> str:
+    """Proof that the password was right; exchanged for a session only with a valid second factor."""
+    now = datetime.now(UTC)
+    payload = {"sub": str(user_id), "iat": now, "exp": now + timedelta(minutes=MFA_TOKEN_MINUTES), "typ": "mfa"}
+    return jwt.encode(payload, get_settings().jwt_secret, algorithm="HS256")
+
+
+def decode_mfa_token(token: str) -> uuid.UUID:
+    payload = jwt.decode(token, get_settings().jwt_secret, algorithms=["HS256"], options={"require": ["exp", "sub"]})
+    if payload.get("typ") != "mfa":
+        raise jwt.InvalidTokenError("wrong token type")
+    return uuid.UUID(payload["sub"])
+
+
 def new_refresh_token() -> tuple[str, str]:
     raw = secrets.token_urlsafe(48)
     return raw, sha256_hex(raw)

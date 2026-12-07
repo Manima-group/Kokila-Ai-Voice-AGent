@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.auth.rbac import has_permission
+from app.core.config import get_settings
 from app.core.errors import Forbidden, NotFound, Unauthorized
 from app.core.security import decode_access_token
 from app.db.session import get_db
@@ -103,6 +104,8 @@ def require_capability(*keys: str):
 def require_superadmin(principal: Principal = Depends(current_principal)) -> Principal:
     if not principal.user.is_superadmin:
         raise Forbidden("Super admin only")
+    if get_settings().environment == "production" and not principal.user.mfa_enabled_at:
+        raise Forbidden("Turn on two-factor login (profile menu > Security) to use Super Admin", code="mfa_required")
     return principal
 
 

@@ -35,6 +35,21 @@ class User(IdMixin, TimestampMixin, Base):
     failed_logins: Mapped[int] = mapped_column(Integer, default=0)
     locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Two-factor login (TOTP). The secret is Fernet-encrypted; recovery codes are stored as SHA-256 hashes only.
+    mfa_secret_encrypted: Mapped[str | None] = mapped_column(String(255))
+    mfa_enabled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    mfa_recovery_hashes: Mapped[list] = mapped_column(JSONB, default=list, server_default="[]")
+    mfa_last_step: Mapped[int | None] = mapped_column(BigInteger)  # last accepted TOTP step (blocks code replay)
+
+
+class PasswordResetToken(IdMixin, TimestampMixin, Base):
+    """Single-use, 30-minute password-reset link. Only a SHA-256 of the token is stored."""
+
+    __tablename__ = "password_reset_tokens"
+    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class TenantMembership(IdMixin, TimestampMixin, Base):
