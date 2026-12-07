@@ -5,7 +5,18 @@ import re
 from app.voice.base import ProviderError, UnsupportedCapability, customer_error
 from tests.conftest import make_published_agent, register
 
-VENDOR = re.compile(r"sarvam|retell|plivo|exotel|openai|anthropic|\{|402|insufficient", re.I)
+_VENDOR = re.compile(r"sarvam|retell|plivo|exotel|openai|anthropic|\{|402|insufficient", re.I)
+_REF = re.compile(r"\(ref KK-[0-9A-F]{6}\)")
+
+
+class _Leak:
+    """Vendor/raw-error check that ignores the random support reference (it can contain digits like 402)."""
+
+    def search(self, text: str):
+        return _VENDOR.search(_REF.sub("", text))
+
+
+VENDOR = _Leak()
 
 
 def test_customer_error_hides_vendor_and_raw_body():
