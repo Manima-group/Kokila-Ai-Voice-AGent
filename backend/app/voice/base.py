@@ -1,9 +1,14 @@
 """Provider-neutral voice interface. Each adapter declares the capabilities it actually supports."""
 
+import logging
+import re
+import secrets
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
+
+log = logging.getLogger("kokila.voice")
 
 
 class UnsupportedCapability(Exception):
@@ -19,6 +24,28 @@ class ProviderError(Exception):
     def __init__(self, message: str, *, retryable: bool = True):
         super().__init__(message)
         self.retryable = retryable
+
+
+# Workspace users only ever see Kokila. Vendor names, raw API bodies and vendor-side problems (our own balance, keys,
+# quotas) never reach them: they get a branded sentence and a reference; the full detail goes to the server log.
+_PLATFORM = re.compile(r"\b(401|402|403|429)\b|insufficient|balance|credit|quota|unauthori[sz]ed|forbidden|api key", re.I)
+_REQUEST = re.compile(r"\b(400|404|409|422)\b|invalid|not found", re.I)
+
+
+def customer_error(exc: BaseException, action: str) -> str:
+    """Kokila-branded message for a voice-provider failure, safe to show to (and store for) a workspace."""
+    ref = "KK-" + secrets.token_hex(3).upper()
+    log.error("voice provider failure ref=%s action=%s: %s", ref, action, exc)
+    text = str(exc)
+    if isinstance(exc, UnsupportedCapability):
+        msg = "This feature is not available for your workspace yet."
+    elif _PLATFORM.search(text):
+        msg = "Kokila calling is temporarily unavailable. Our team has been alerted; please try again later."
+    elif _REQUEST.search(text):
+        msg = f"Kokila could not {action}. Please check the details and try again."
+    else:
+        msg = f"Kokila could not {action} right now. Please try again in a few minutes."
+    return f"{msg} (ref {ref})"
 
 
 @dataclass

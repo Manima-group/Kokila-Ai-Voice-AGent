@@ -247,7 +247,8 @@ def converse(db: Session, provider: LLMProvider, conv: AssistantConversation, te
             final = "I could not finish that request within the allowed number of steps. Please narrow it down."
     except LLMError as exc:
         log.warning("llm failure: %s", exc)
-        raise AppError(f"The AI provider is unavailable ({exc}). No action was taken.", code="llm_unavailable", status_code=502)
+        log.error("assistant LLM failure: %s", exc)
+        raise AppError("The Kokila assistant is unavailable right now. No action was taken; please try again.", code="llm_unavailable", status_code=502)
     msg = AssistantMessage(
         tenant_id=conv.tenant_id,
         conversation_id=conv.id,

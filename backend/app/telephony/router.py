@@ -19,7 +19,7 @@ from app.platform.registry import PRODUCT_CALLING_AGENT
 from app.schemas.common import ORM
 from app.telephony import store
 from app.telephony.models import PhoneNumber, PlatformNumber, ProviderAccount
-from app.voice.base import ProviderError
+from app.voice.base import ProviderError, customer_error
 from app.voice.registry import get_provider
 
 router = APIRouter(tags=["telephony"], dependencies=[Depends(require_capability(PRODUCT_CALLING_AGENT, "voice.agents"))])
@@ -101,7 +101,7 @@ def _sync_route(db: Session, number: PhoneNumber) -> None:
     try:
         get_provider(number.provider, api_key).configure_inbound_route(number.e164, agent.provider_agent_id if agent else None, hook)
     except ProviderError as exc:
-        raise AppError(f"Provider rejected number configuration: {exc}", code="provider_error", status_code=502)
+        raise AppError(customer_error(exc, "set up this number"), code="provider_error", status_code=502)
 
 
 @router.post("/phone-numbers", response_model=NumberOut, status_code=201)

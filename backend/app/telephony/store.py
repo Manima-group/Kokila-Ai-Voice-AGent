@@ -18,7 +18,7 @@ from app.core.config import get_settings
 from app.core.errors import AppError, Conflict, NotFound
 from app.telephony.models import PhoneNumber, PlatformNumber
 from app.tenants.models import Tenant
-from app.voice.base import ProviderError
+from app.voice.base import ProviderError, customer_error
 
 log = logging.getLogger("kokila.store")
 
@@ -98,7 +98,7 @@ def sync_line_for(db: Session, number: PhoneNumber, *, strict: bool = True) -> N
         sync_line(db, pn)
     except ProviderError as exc:
         if strict:
-            raise AppError(f"Could not update the line: {exc}", code="provider_error", status_code=502)
+            raise AppError(customer_error(exc, "update this line"), code="provider_error", status_code=502)
         log.warning("line sync failed for %s: %s", pn.id, exc)
 
 
@@ -145,7 +145,7 @@ def release(db: Session, number: PhoneNumber) -> None:
         try:
             _client().delete_deployment(pn.deployment_id)
         except ProviderError as exc:
-            raise AppError(f"Could not release the line: {exc}", code="provider_error", status_code=502)
+            raise AppError(customer_error(exc, "release this line"), code="provider_error", status_code=502)
     pn.status, pn.tenant_id, pn.phone_number_id, pn.deployment_id, pn.deployment_status, pn.sync_error = "available", None, None, None, None, None
     db.delete(number)
 
@@ -198,6 +198,19 @@ def runtime_setup(base_url: str) -> dict:
             "kokila_transfer_number",
             "kokila_tool_token",
         ],
+        # Filled by Sarvam after each call (update_post_interaction) and read back by Kokila from the call webhook:
+        # outcome moves the lead's stage, customer_name names the contact, the rest land in the lead's details.
+        "post_call_variables": {
+            "outcome": "enum: interested | qualified | not_interested | callback_requested | appointment_requested | "
+            "appointment_confirmed | voicemail | human_transfer | do_not_call",
+            "customer_name": "caller's name",
+            "interest": "what the caller wants, in English",
+            "budget": "amount mentioned",
+            "timeline": "when they need it",
+            "callback_at": "ISO 8601 India time, if a callback was asked for",
+            "sentiment": "enum: positive | neutral | negative",
+            "call_summary": "1-2 line summary",
+        },
         "tools": tools,
         "workspace_secret": {"name": "KOKILA_TOOL_KEY", "value": tool_key()},
     }
