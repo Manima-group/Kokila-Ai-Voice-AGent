@@ -19,6 +19,7 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
+    op.add_column("users", sa.Column("password_changed_at", sa.DateTime(timezone=True), nullable=True))
     op.add_column("users", sa.Column("mfa_secret_encrypted", sa.String(length=255), nullable=True))
     op.add_column("users", sa.Column("mfa_enabled_at", sa.DateTime(timezone=True), nullable=True))
     op.add_column("users", sa.Column("mfa_recovery_hashes", postgresql.JSONB(), server_default="[]", nullable=False))
@@ -46,3 +47,4 @@ def downgrade() -> None:
     op.drop_column("users", "mfa_recovery_hashes")
     op.drop_column("users", "mfa_enabled_at")
     op.drop_column("users", "mfa_secret_encrypted")
+    op.drop_column("users", "password_changed_at")

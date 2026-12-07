@@ -76,7 +76,7 @@ def reset_password(body: ResetIn, request: Request, db: Session = Depends(get_db
     if user is None or not user.is_active:
         raise AppError("This reset link is invalid or has expired. Ask for a new one.", code="reset_link_invalid", status_code=400)
     row.used_at = now
-    user.password_hash = hash_password(body.password)
+    user.password_hash, user.password_changed_at = hash_password(body.password), now
     user.failed_logins, user.locked_until = 0, None
     # Sign out every device: a reset usually means the old password can't be trusted.
     db.execute(update(RefreshToken).where(RefreshToken.user_id == user.id, RefreshToken.revoked_at.is_(None)).values(revoked_at=now))
@@ -117,6 +117,11 @@ def _check_second_factor(user: User, code: str) -> str | None:
     return None
 
 
+def _locked_user(db: Session, user_id) -> User | None:
+    """The user row, locked until commit, so two requests can't both spend the same code."""
+    return db.scalar(select(User).where(User.id == user_id).with_for_update().execution_options(populate_existing=True))
+
+
 def _new_recovery(user: User) -> list[str]:
     codes = totp.new_recovery_codes()
     user.mfa_recovery_hashes = [sha256_hex(c) for c in codes]
@@ -130,7 +135,7 @@ def mfa_verify(body: VerifyIn, request: Request, response: Response, db: Session
         user_id = decode_mfa_token(body.mfa_token)
     except jwt.InvalidTokenError:
         raise Unauthorized("Sign-in step expired. Enter your password again.", code="mfa_token_invalid")
-    user = db.get(User, user_id)
+    user = _locked_user(db, user_id)
     now = datetime.now(UTC)
     if user is None or not user.is_active or not user.mfa_enabled_at:
         raise Unauthorized("Sign-in step expired. Enter your password again.", code="mfa_token_invalid")
@@ -165,7 +170,8 @@ def mfa_status(principal: Principal = Depends(current_principal)) -> dict:
 @router.post("/mfa/setup")
 def mfa_setup(principal: Principal = Depends(current_principal), db: Session = Depends(get_db)) -> dict:
     """Start (or restart) setup. The secret is shown once; MFA turns on only after a correct code."""
-    u = db.merge(principal.user)
+    u = _locked_user(db, principal.user.id)
+    assert u is not None
     if u.mfa_enabled_at:
         raise AppError("Two-factor login is already on. Turn it off first to set up a new device.", code="mfa_already_enabled", status_code=409)
     secret = totp.new_secret()
@@ -177,7 +183,8 @@ def mfa_setup(principal: Principal = Depends(current_principal), db: Session = D
 @router.post("/mfa/enable")
 def mfa_enable(body: CodeIn, request: Request, principal: Principal = Depends(current_principal), db: Session = Depends(get_db)) -> dict:
     check_rate_limit(f"mfa-enable:{principal.user.id}", 10)
-    u = db.merge(principal.user)
+    u = _locked_user(db, principal.user.id)
+    assert u is not None
     if u.mfa_enabled_at:
         raise AppError("Two-factor login is already on.", code="mfa_already_enabled", status_code=409)
     if not u.mfa_secret_encrypted:
@@ -195,7 +202,8 @@ def mfa_enable(body: CodeIn, request: Request, principal: Principal = Depends(cu
 @router.post("/mfa/recovery-codes")
 def mfa_new_recovery_codes(body: CodeIn, request: Request, principal: Principal = Depends(current_principal), db: Session = Depends(get_db)) -> dict:
     check_rate_limit(f"mfa-codes:{principal.user.id}", 10)
-    u = db.merge(principal.user)
+    u = _locked_user(db, principal.user.id)
+    assert u is not None
     if not u.mfa_enabled_at or _check_second_factor(u, body.code) != "totp":
         raise AppError("Enter a current code from your authenticator app.", code="mfa_invalid_code", status_code=400)
     codes = _new_recovery(u)
@@ -207,7 +215,8 @@ def mfa_new_recovery_codes(body: CodeIn, request: Request, principal: Principal 
 @router.post("/mfa/disable")
 def mfa_disable(body: DisableIn, request: Request, principal: Principal = Depends(current_principal), db: Session = Depends(get_db)) -> dict:
     check_rate_limit(f"mfa-disable:{principal.user.id}", 10)
-    u = db.merge(principal.user)
+    u = _locked_user(db, principal.user.id)
+    assert u is not None
     if not u.mfa_enabled_at:
         return {"enabled": False}
     if not verify_password(body.password, u.password_hash) or _check_second_factor(u, body.code) is None:

@@ -66,7 +66,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!loading && !me) router.replace(`/login?next=${encodeURIComponent(path)}`);
-    if (!loading && me && !membership && me.is_superadmin && !path.startsWith("/admin")) router.replace("/admin");
+    if (!loading && me && !membership && me.is_superadmin && !path.startsWith("/admin") && !path.startsWith("/account")) router.replace("/admin");
   }, [loading, me, membership, router, path]);
 
   if (loading || !me) return <Loading label="Checking your session…" />;

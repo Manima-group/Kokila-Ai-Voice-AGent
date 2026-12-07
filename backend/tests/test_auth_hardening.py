@@ -63,10 +63,16 @@ def test_password_reset_flow(client, outbox):
 
 
 def test_reset_revokes_existing_sessions(client, outbox):
-    _, _, email = register(client)  # the client holds this user's refresh cookie
+    h, _, email = register(client)  # the client holds this user's refresh cookie and access token
+    assert client.get("/api/v1/auth/me", headers=h).status_code == 200
+    time.sleep(1.1)  # access tokens carry whole-second issue times
     client.post("/api/v1/auth/password/forgot", json={"email": email})
     client.post("/api/v1/auth/password/reset", json={"token": _token(outbox[0]), "password": "NewPassw0rd1"})
     assert client.post("/api/v1/auth/refresh").status_code == 401
+    r = client.get("/api/v1/auth/me", headers=h)
+    assert r.status_code == 401 and r.json()["error"]["code"] == "token_revoked"
+    fresh = client.post("/api/v1/auth/login", json={"email": email, "password": "NewPassw0rd1"}).json()["access_token"]
+    assert client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {fresh}"}).status_code == 200
 
 
 def test_production_requires_smtp():
@@ -151,3 +157,45 @@ def test_superadmin_needs_mfa_in_production(client, db, monkeypatch):
     r = client.get("/api/v1/admin/plans", headers=h)
     assert r.status_code == 403 and r.json()["error"]["code"] == "mfa_required"
     assert client.get("/api/v1/auth/mfa", headers=h).json()["required"] is True
+
+
+def test_a_recovery_code_is_spent_once_with_parallel_requests(client):
+    import threading
+
+    h, _, email = register(client)
+    _, recovery, _ = _enable_mfa(client, h)
+    mfa = client.post("/api/v1/auth/login", json={"email": email, "password": PW}).json()["mfa_token"]
+    codes: list[int] = []
+
+    def go():
+        codes.append(client.post("/api/v1/auth/mfa/verify", json={"mfa_token": mfa, "code": recovery[0]}).status_code)
+
+    threads = [threading.Thread(target=go) for _ in range(6)]
+    [t.start() for t in threads]
+    [t.join() for t in threads]
+    assert codes.count(200) == 1 and codes.count(401) == 5
+
+
+def test_second_factor_checks_lock_the_user_row(client, db):
+    """While one request is checking a code, another can't read the same user for update (so can't spend it too)."""
+    import pytest as _pytest
+    from sqlalchemy import select, text
+    from sqlalchemy.exc import OperationalError
+
+    from app.auth.account import _locked_user
+    from app.db.session import SessionLocal
+    from app.tenants.models import User
+
+    _, _, email = register(client)
+    uid = db.scalar(select(User.id).where(User.email == email))
+    first, second = SessionLocal(), SessionLocal()
+    try:
+        assert _locked_user(first, uid) is not None  # holds the row lock until commit
+        second.execute(text("SET LOCAL lock_timeout = '200ms'"))
+        with _pytest.raises(OperationalError):
+            _locked_user(second, uid)
+    finally:
+        second.rollback()
+        first.rollback()
+        first.close()
+        second.close()
