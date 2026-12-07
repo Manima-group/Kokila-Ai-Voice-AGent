@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.7.0] — 2026-12-08 — Account security
+### Added
+- **Two-factor login:** authenticator-app codes with 10 recovery codes (profile menu → Security). Login asks for the
+  code after the password; codes can't be replayed; wrong codes count toward the account lock. In production, Super
+  Admin pages require it.
+- **Forgot password:** reset link by email, valid 30 minutes and once; resetting signs out every device. Without SMTP
+  keys (development) the link is printed in the API log; production requires `SMTP_HOST` and a real `SMTP_FROM`.
+### Changed
+- Rate limiting fails closed (503) in production when Redis is unreachable; development still fails open.
+- Sarvam `Kokila-runtime` version 4: callers hear the workspace's own greeting (`{{kokila_greeting}}`) in every
+  language instead of a fixed intro; set `SARVAM_RUNTIME_APP_VERSION=4`.
+
 ## [0.6.3] — 2026-12-08 — Lead stage and requirement from Sarvam calls
 ### Added
 - Sarvam runtime agent post-call fields (`outcome`, `customer_name`, `interest`, `budget`, `timeline`, `callback_at`,

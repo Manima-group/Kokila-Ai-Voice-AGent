@@ -10,12 +10,21 @@
 | Webhooks | Retell: SDK `verify` (HMAC + 5-min window). Razorpay: SDK HMAC verification. Missing/invalid → 401. No bypass flag. Raw events retained 30 days (`RAW_EVENT_RETENTION_DAYS`) |
 | Outbound webhooks | Per-endpoint secret (shown once, stored encrypted), `sha256` HMAC over `timestamp.body`, HTTPS required in production |
 | Secrets at rest | Provider API keys, Google tokens, webhook secrets encrypted with Fernet (`ENCRYPTION_KEY`) |
-| Rate limiting | Redis fixed window on auth and webhook routes (fails open with a warning if Redis is down) |
+| Rate limiting | Redis fixed window on auth and webhook routes (production: fails closed with 503 if Redis is down; development: fails open with a warning) |
 | Transport/headers | HTTPS via Caddy + HSTS; `X-Frame-Options: DENY`, `nosniff`, strict referrer; strict CORS list |
 | Logging | JSON logs with phone/email redaction; payloads never logged |
 | Audit | `audit_logs` for auth events, config changes, consent, campaigns, billing, erasure and all super-admin actions |
 | Prompt injection | Guardrail system prompt (automated-identity disclosure, no invented prices/bookings, opt-out handling, knowledge treated as data); knowledge docs with injection patterns are flagged and excluded; tool args validated and clipped; privileged actions only via server-side tools |
 | Privacy | Retention policies (transcripts, recordings, call events) enforced daily; contact erasure redacts call content, deletes PII/leads/consents, and keeps a suppression entry so the person is never re-dialled |
+
+## Account security (8 Dec 2026)
+| Area | Control |
+|---|---|
+| Two-factor login | Authenticator-app codes (RFC 6238 TOTP, 30 s, ±1 step); secret Fernet-encrypted; each code accepted once (last step stored); 10 single-use recovery codes stored as SHA-256; 5 wrong codes lock the account for 15 min like passwords; login returns a 5-minute challenge token, never a session, until the code is verified |
+| Super Admin | In production, every Super Admin route requires two-factor login (`mfa_required`) |
+| Password reset | `POST /auth/password/forgot` answers the same whether or not the email exists; 3 requests per email per 15 min; single-use 30-minute token stored as SHA-256; older links are cancelled by a new request; a reset signs the user out on every device and clears lockouts |
+| Email | SMTP (STARTTLS on 587, SSL on 465). Development without SMTP prints the email in the API log; production refuses to start without `SMTP_HOST` and a real `SMTP_FROM` |
+| Rate limiting | If Redis is unreachable, production refuses rate-limited requests with 503 (fail closed); development still allows them with a warning |
 
 ## Unified-platform controls (27 Nov 2026)
 | Area | Control |
@@ -50,8 +59,7 @@
 
 ## Known gaps (tracked)
 - PostgreSQL RLS not enabled (see ARCHITECTURE.md); isolation is application-level and covered by tests.
-- No MFA / SSO yet; no password-reset email flow (admins re-invite).
+- No SSO (SAML/OIDC) yet; two-factor login is optional for workspace users (required for Super Admin in production).
 - Recording storage relies on provider URLs; no Kokila object storage or signed-URL proxy yet.
-- Rate limiter fails open when Redis is unavailable.
 - Dependency scanning runs in CI (`pip-audit`, `npm audit`, Trivy, gitleaks) — results must be reviewed on each release.
 - India DPDP Act 2023 obligations (notice, consent manager, grievance officer, breach reporting) need legal review before launch.

@@ -10,6 +10,7 @@ from app.appointments.router import router as appointments_router
 from app.assistant.router import notifications_router
 from app.assistant.router import router as assistant_router
 from app.audit.router import router as audit_router
+from app.auth.account import router as account_router
 from app.auth.router import router as auth_router
 from app.billing.router import router as billing_router
 from app.billing.router import webhook_router as billing_webhook_router
@@ -74,6 +75,7 @@ async def security_headers(request: Request, call_next):
 api = APIRouter(prefix="/api/v1")
 for r in (
     auth_router,
+    account_router,
     tenants_router,
     agents_router,
     telephony_router,
