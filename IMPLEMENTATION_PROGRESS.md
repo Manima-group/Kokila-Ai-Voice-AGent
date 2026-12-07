@@ -12,6 +12,18 @@ echoed input variables, applies `callback_at` to the follow-up and `customer_nam
 | `ruff check`, `ruff format --check`, `mypy app` | pass |
 
 Pending: set `SARVAM_RUNTIME_APP_VERSION=3` and place a live call to confirm the fields arrive.
+## Checkpoint — 8 Dec 2026 · white-label provider errors (branch `fix/white-label-provider-errors`)
+Requirement: workspace users must only ever see Kokila, never the voice vendor. `customer_error()` in
+`app/voice/base.py` turns any provider failure into a branded message plus a `KK-` reference and logs the detail.
+
+| Check | Result |
+|---|---|
+| `pytest -q` (PostgreSQL 16, Redis 7) | 152 passed, 0 failed (2 new in `test_white_label.py`) |
+| `ruff check`, `ruff format`, `mypy app` | pass |
+| `tsc --noEmit`, `npm run lint` | pass (1 known warning) |
+
+Known limits: API JSON still carries the internal `provider` field (not displayed); the greeting spoken on calls comes
+from the Sarvam runtime agent's intro config, which is configured in Sarvam, not in this repo.
 
 
 ## Checkpoint — 7 Dec 2026 · Sarvam outbound webhook URL (branch `fix/sarvam-outbound-webhook-url`)

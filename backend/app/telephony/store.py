@@ -18,7 +18,7 @@ from app.core.config import get_settings
 from app.core.errors import AppError, Conflict, NotFound
 from app.telephony.models import PhoneNumber, PlatformNumber
 from app.tenants.models import Tenant
-from app.voice.base import ProviderError
+from app.voice.base import ProviderError, customer_error
 
 log = logging.getLogger("kokila.store")
 
@@ -98,7 +98,7 @@ def sync_line_for(db: Session, number: PhoneNumber, *, strict: bool = True) -> N
         sync_line(db, pn)
     except ProviderError as exc:
         if strict:
-            raise AppError(f"Could not update the line: {exc}", code="provider_error", status_code=502)
+            raise AppError(customer_error(exc, "update this line"), code="provider_error", status_code=502)
         log.warning("line sync failed for %s: %s", pn.id, exc)
 
 
@@ -145,7 +145,7 @@ def release(db: Session, number: PhoneNumber) -> None:
         try:
             _client().delete_deployment(pn.deployment_id)
         except ProviderError as exc:
-            raise AppError(f"Could not release the line: {exc}", code="provider_error", status_code=502)
+            raise AppError(customer_error(exc, "release this line"), code="provider_error", status_code=502)
     pn.status, pn.tenant_id, pn.phone_number_id, pn.deployment_id, pn.deployment_status, pn.sync_error = "available", None, None, None, None, None
     db.delete(number)
 
