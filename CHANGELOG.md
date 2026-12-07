@@ -6,6 +6,8 @@
   the vendor name and raw API body are logged server-side only. Covers test calls, ending a call, recordings,
   publishing, number setup, line updates, campaign attempts and the assistant's LLM errors. Vendor-side account
   problems (balance, keys, quota) read "Kokila calling is temporarily unavailable".
+- Choosing an agent fills in its caller ID automatically (the number assigned to that agent, or the workspace's only
+  callable number) on Voice testing, New campaign and Instant leads; it can still be changed.
 - Workspace pages never name the voice vendor: agents and calls show "Kokila Voice" (or "Test mode"), and the voice
   testing, agents and onboarding copy no longer mentions a provider.
 
