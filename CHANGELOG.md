@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.6.3] — 2026-12-08 — Lead stage and requirement from Sarvam calls
+### Added
+- Sarvam runtime agent post-call fields (`outcome`, `customer_name`, `interest`, `budget`, `timeline`, `callback_at`,
+  `sentiment`) sort each lead: the outcome sets the stage and score, the requirement lands in the lead's details, the
+  name fills the contact, and `callback_at` becomes the next follow-up time. Documented in `SARVAM_GO_LIVE.md` (A3b).
+### Fixed
+- Variables Kokila sends the runtime agent (prompt, greeting, tool token) and internal `_` ids no longer end up in call
+  details or lead qualification when Sarvam echoes them back.
 ## [0.6.2] — 2026-12-08 — White-label: workspaces only see Kokila
 ### Changed
 - Voice-provider failures reach workspaces as Kokila-branded messages with a support reference (`ref KK-XXXXXX`);
