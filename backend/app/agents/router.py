@@ -24,7 +24,7 @@ from app.core.phone import normalize_e164
 from app.db.session import get_db
 from app.platform.registry import PRODUCT_CALLING_AGENT
 from app.schemas.common import ORM
-from app.voice.base import ProviderAgentRef, ProviderError, UnsupportedCapability
+from app.voice.base import ProviderAgentRef, ProviderError, UnsupportedCapability, customer_error
 from app.voice.registry import get_provider
 
 router = APIRouter(prefix="/agents", tags=["agents"], dependencies=[Depends(require_capability(PRODUCT_CALLING_AGENT, "voice.agents"))])
@@ -272,10 +272,11 @@ def publish(agent_id: uuid.UUID, version: int, ctx: TenantContext = Depends(requ
             ref = provider.create_agent(spec)
             agent.provider_agent_id, agent.provider_llm_id = ref.agent_id, ref.llm_id
     except (ProviderError, UnsupportedCapability) as exc:
-        agent.sync_status, agent.sync_error = "failed", str(exc)
-        audit_ctx(db, ctx, "agent.publish_failed", "agent", agent.id, error=str(exc))
+        msg = customer_error(exc, "publish this agent")
+        agent.sync_status, agent.sync_error = "failed", msg
+        audit_ctx(db, ctx, "agent.publish_failed", "agent", agent.id, error=msg)
         db.commit()
-        raise AppError(f"Provider sync failed: {exc}", code="provider_error", status_code=502)
+        raise AppError(msg, code="provider_error", status_code=502)
     v.published_at = datetime.now(UTC)
     agent.published_version_id, agent.status, agent.sync_status, agent.sync_error = v.id, "published", "synced", None
     audit_ctx(db, ctx, "agent.published", "agent", agent.id, version=version)

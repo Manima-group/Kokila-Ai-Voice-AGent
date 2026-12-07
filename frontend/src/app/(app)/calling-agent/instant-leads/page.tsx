@@ -8,6 +8,7 @@ import { useApi } from "@/hooks/useApi";
 import { api, fmtDate } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import type { Agent, LeadIntake, LeadSource, PhoneNumber } from "@/types";
+import { numberForAgent } from "@/lib/numbers";
 
 const KINDS: { value: LeadSource["kind"]; label: string; hint: string }[] = [
   { value: "website_form", label: "Website form", hint: "Post your enquiry form to Kokila from your site or form builder." },
@@ -294,7 +295,7 @@ function CreateModal({ open, onClose, onCreated }: { open: boolean; onClose: () 
           <>
             <div className="grid grid-cols-2 gap-3">
               <Field label="Agent">
-                <select className="input" value={f.agent_id} onChange={(e) => setF({ ...f, agent_id: e.target.value })}>
+                <select className="input" value={f.agent_id} onChange={(e) => setF({ ...f, agent_id: e.target.value, from_phone_number_id: numberForAgent(numbers.data, e.target.value)?.id ?? f.from_phone_number_id })}>
                   <option value="">Select…</option>
                   {agents.data?.filter((a) => a.status === "published").map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
                 </select>

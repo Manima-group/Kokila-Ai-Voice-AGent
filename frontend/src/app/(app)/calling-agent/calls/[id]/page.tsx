@@ -9,6 +9,7 @@ import { useApi } from "@/hooks/useApi";
 import { api, download, fmtDate } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import type { Call } from "@/types";
+import { voiceLabel } from "@/lib/brand";
 
 type Detail = Call & {
   summary?: string | null;
@@ -82,7 +83,7 @@ export default function CallDetail() {
               <dt className="text-muted">Duration</dt><dd>{c.duration_seconds}s</dd>
               <dt className="text-muted">Ended by</dt><dd>{c.disconnection_reason ?? "—"}</dd>
               <dt className="text-muted">Analysis</dt><dd><Badge>{c.analysis_status}</Badge></dd>
-              <dt className="text-muted">Provider</dt><dd>{c.provider}</dd>
+              <dt className="text-muted">Voice</dt><dd>{voiceLabel(c.provider)}</dd>
             </dl>
             {c.contact_id && <Link className="btn-secondary mt-4 w-full" href={`/calling-agent/contacts/${c.contact_id}`}>Open contact</Link>}
             {c.recording_url && (c.recording_url.startsWith("/api/v1/")

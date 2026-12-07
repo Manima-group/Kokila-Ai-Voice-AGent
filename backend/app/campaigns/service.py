@@ -19,7 +19,7 @@ from app.core.errors import AppError
 from app.platform.entitlements import has as has_capability
 from app.telephony.models import Call, PhoneNumber
 from app.tenants.models import PlatformSetting, Tenant
-from app.voice.base import OutboundRequest, ProviderError
+from app.voice.base import OutboundRequest, ProviderError, customer_error
 from app.voice.registry import get_provider
 
 log = logging.getLogger("kokila.campaigns")
@@ -284,7 +284,7 @@ def dispatch_campaign(db: Session, campaign: Campaign, now: datetime | None = No
                 )
             )
         except ProviderError as exc:
-            attempt.status, attempt.error, attempt.dispatched_at = "failed", str(exc)[:500], now
+            attempt.status, attempt.error, attempt.dispatched_at = "failed", customer_error(exc, "place this call")[:500], now
             _schedule_retry(campaign, cc, "failed", now, retryable=exc.retryable)
             record_dial_result(campaign, connected=False)
             stats["failed"] += 1
