@@ -485,3 +485,41 @@ def test_outbound_webhook_always_inline_url_even_with_saved_webhook_id(monkeypat
     monkeypatch.setattr(s, "public_base_url", "https://k.example.com")
     cfg = sarvam.webhook_config({"kokila_tenant_id": "t1"})
     assert cfg == {"url": f"https://k.example.com/api/v1/webhooks/sarvam?token={sarvam.url_token(SECRET)}", "metadata": {"kokila_tenant_id": "t1"}}
+
+
+def test_post_call_fields_segregate_the_lead_and_never_leak_runtime_variables(client, db, sv):
+    """Sarvam echoes every agent variable after the call; only the runtime's post-call fields may reach the CRM."""
+    from datetime import UTC, datetime, timedelta
+
+    from app.contacts.models import Contact
+
+    _tenant(client, db, prepaid_balance=10_000)
+    callback = (datetime.now(UTC) + timedelta(days=1)).replace(microsecond=0)
+    payload = _inbound("20261208/lead-fields")
+    payload["final_agent_variables"] = {
+        # inputs Kokila sent (must be dropped)
+        "kokila_instructions": "You are an AI voice assistant...",
+        "kokila_tool_token": "secret-token",
+        "kokila_greeting": "Hello!",
+        "company_name": "Acme Realty",
+        "user_name": "",
+        # post-call extraction configured on the runtime agent
+        "outcome": "callback_requested",
+        "customer_name": "Ravi Kumar",
+        "interest": "Home loan",
+        "budget": "40 lakh",
+        "timeline": "",
+        "callback_at": callback.isoformat(),
+        "sentiment": "positive",
+        "call_summary": "Ravi wants a 40 lakh home loan; call back tomorrow.",
+    }
+    payload["output_agent_variables"] = {}
+    assert _post_signed(client, payload).json()["status"] == "processed"
+    call = db.scalar(select(Call).where(Call.provider_call_id == "20261208/lead-fields"))
+    assert call.outcome == "callback_requested" and call.sentiment == "positive" and call.summary.startswith("Ravi wants")
+    assert not any(k.startswith("kokila_") or k in ("company_name", "user_name", "timeline") for k in call.extracted)
+    lead = db.scalar(select(Lead).where(Lead.contact_id == call.contact_id))
+    assert lead.status == "contacted" and lead.last_outcome == "callback_requested"
+    assert lead.qualification == {"interest": "Home loan", "budget": "40 lakh", "callback_at": callback.isoformat()}
+    assert lead.next_follow_up_at == callback
+    assert db.get(Contact, call.contact_id).name == "Ravi Kumar"

@@ -1,5 +1,46 @@
 # Implementation Progress
 
+## Checkpoint — 8 Dec 2026 (night) · account security (branch `feature/auth-hardening`, stacked on #18)
+Built: TOTP two-factor login with recovery codes and Super Admin enforcement in production; password reset by email
+(stdlib SMTP, dev log fallback, production config guard); rate limiter fails closed in production. Migration 0008.
+In Sarvam (MCP): `Kokila-runtime` version 4 speaks `{{kokila_greeting}}` in all 12 languages (verified in the stored
+config) and no longer asks the agent to state outcome variables.
+
+| Check | Result |
+|---|---|
+| `pytest -q` (PostgreSQL 16, Redis 7; migrations up→down→up) | 161 passed, 0 failed (8 new in `test_auth_hardening.py`) |
+| TOTP | RFC 6238 test vectors at T=59, 1111111109, 1234567890 match |
+| `ruff`, `mypy app`, `tsc --noEmit`, `npm run lint` | pass (1 known lint warning) |
+
+Not verified: a real email through SMTP (no keys yet); the screens in a browser; a live call on runtime version 4.
+
+
+## Checkpoint — 8 Dec 2026 · lead stage and requirement from Sarvam (branch `feature/lead-outcome-from-sarvam`)
+Sarvam's `Kokila-runtime` agent extracted only `call_summary`, so calls arrived without an outcome or requirement and
+leads were never sorted. Version 3 of the runtime agent (committed in Sarvam through its MCP server on 8 Dec) adds
+post-call `outcome`, `customer_name`, `interest`, `budget`, `timeline`, `callback_at`, `sentiment`. Kokila now drops the
+echoed input variables, applies `callback_at` to the follow-up and `customer_name` to the contact.
+
+| Check | Result |
+|---|---|
+| `pytest -q` (PostgreSQL 16, Redis 7) | 151 passed, 0 failed (1 new) |
+| `ruff check`, `ruff format --check`, `mypy app` | pass |
+
+Pending: set `SARVAM_RUNTIME_APP_VERSION=3` and place a live call to confirm the fields arrive.
+## Checkpoint — 8 Dec 2026 · white-label provider errors (branch `fix/white-label-provider-errors`)
+Requirement: workspace users must only ever see Kokila, never the voice vendor. `customer_error()` in
+`app/voice/base.py` turns any provider failure into a branded message plus a `KK-` reference and logs the detail.
+
+| Check | Result |
+|---|---|
+| `pytest -q` (PostgreSQL 16, Redis 7) | 152 passed, 0 failed (2 new in `test_white_label.py`) |
+| `ruff check`, `ruff format`, `mypy app` | pass |
+| `tsc --noEmit`, `npm run lint` | pass (1 known warning) |
+
+Known limits: API JSON still carries the internal `provider` field (not displayed); the greeting spoken on calls comes
+from the Sarvam runtime agent's intro config, which is configured in Sarvam, not in this repo.
+
+
 ## Checkpoint — 7 Dec 2026 · Sarvam outbound webhook URL (branch `fix/sarvam-outbound-webhook-url`)
 Root cause of `Sarvam API error 422: webhook_config.url: Field required`: with `SARVAM_WEBHOOK_ID` set, outbound calls
 sent `{webhook_id, metadata}` without `url`. Outbound now always sends the tokened inline URL.

@@ -16,7 +16,7 @@ type CC = { id: string; contact_id: string; name: string | null; phone: string; 
 
 const PAUSE_REASONS: Record<string, string> = {
   manual: "Paused by a team member.",
-  carrier_rejections: "Auto-paused: the carrier rejected several calls in a row. Check the caller ID number and your provider account, then resume.",
+  carrier_rejections: "Auto-paused: the carrier rejected several calls in a row. Check the caller ID number, then resume. Contact Kokila support if it continues.",
   minute_cap_reached: "Auto-paused: this campaign reached its talk-time cap. Raise the cap in Settings to continue.",
 };
 

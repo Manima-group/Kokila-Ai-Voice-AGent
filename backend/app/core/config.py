@@ -114,6 +114,10 @@ class Settings(BaseSettings):
                 problems += [f"{n} is required when VOICE_PROVIDER=sarvam" for n in self.sarvam_missing()]
             if not self.cookie_secure:
                 problems.append("COOKIE_SECURE must be true in production")
+            if not self.smtp_host:
+                problems.append("SMTP_HOST is required in production (password-reset emails)")
+            if not self.smtp_from or self.smtp_from.endswith((".local", "@example.com")):
+                problems.append("SMTP_FROM must be a real sender address in production, e.g. no-reply@manima.co.in")
             if problems:
                 raise ValueError("; ".join(problems))
         return self

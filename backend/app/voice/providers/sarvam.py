@@ -54,6 +54,9 @@ STATUS_REASON = {"no_answer": "dial_no_answer", "busy": "dial_busy", "failed": "
 OUTCOME_VARS = ("outcome", "call_outcome", "disposition", "call_disposition")
 SUMMARY_VARS = ("summary", "call_summary")
 SENTIMENT_VARS = ("sentiment", "call_sentiment")
+# Variables Kokila feeds the runtime agent (prompt, greeting, tool token, caller memory). Sarvam echoes every agent
+# variable back after the call; these must never land in a lead or call record.
+RUNTIME_INPUT_VARS = frozenset({"user_name", "company_name", "previous_call_summary", "previous_call_outcome"})
 
 
 def agent_ref(app_id: str, app_version: int | str, suffix: str | None = None) -> str:
@@ -361,7 +364,15 @@ class SarvamVoiceProvider(VoiceProvider):
         for key in ("final_agent_variables", "output_agent_variables"):
             if isinstance(payload.get(key), dict):
                 variables.update(payload[key])
-        analysis: dict[str, Any] = {k: v for k, v in variables.items() if isinstance(v, str | int | float | bool) and not str(k).startswith("_")}
+        analysis: dict[str, Any] = {
+            k: v
+            for k, v in variables.items()
+            if isinstance(v, str | int | float | bool)
+            and v != ""
+            and not str(k).startswith(("_", "kokila_"))
+            and k not in RUNTIME_INPUT_VARS
+            and k not in SUMMARY_VARS + SENTIMENT_VARS + OUTCOME_VARS
+        }
         outcome = _first(variables, OUTCOME_VARS)
         if isinstance(outcome, str) and outcome.lower() in OUTCOMES:
             analysis["outcome"] = outcome.lower()

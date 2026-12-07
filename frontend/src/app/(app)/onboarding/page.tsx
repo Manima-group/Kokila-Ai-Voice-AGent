@@ -13,7 +13,7 @@ export default function Onboarding() {
   const tenant = useApi<{ compliance: { status?: string } }>("/tenants/current");
   const steps = [
     { done: !!agents.data?.length, title: "Create your first voice agent", body: "Pick a template and customise greeting, languages and rules.", href: "/agents/new" },
-    { done: !!agents.data?.some((a) => a.status === "published"), title: "Publish and test it", body: "Publishing syncs the agent to the voice provider. Try a simulated call.", href: "/voice-test" },
+    { done: !!agents.data?.some((a) => a.status === "published"), title: "Publish and test it", body: "Publishing makes the agent live. Try a simulated call.", href: "/voice-test" },
     { done: !!numbers.data?.length, title: "Connect a business number", body: "Route inbound calls on your number to the agent.", href: "/phone-numbers" },
     { done: !!cals.data?.length, title: "Set up appointments", body: "Use the Kokila calendar or connect Google Calendar.", href: "/appointments" },
     { done: !!tenant.data?.compliance?.status, title: "Submit compliance profile (for outbound)", body: "Required before live outbound campaigns.", href: "/settings" },

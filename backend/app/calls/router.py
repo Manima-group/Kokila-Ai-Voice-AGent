@@ -18,7 +18,7 @@ from app.db.session import get_db
 from app.platform.registry import PRODUCT_CALLING_AGENT
 from app.schemas.common import ORM, paginate
 from app.telephony.models import Call, CallEvent
-from app.voice.base import ProviderError
+from app.voice.base import ProviderError, customer_error
 from app.voice.providers.mock import MockVoiceProvider
 from app.voice.registry import get_provider
 
@@ -114,7 +114,7 @@ def recording(call_id: uuid.UUID, ctx: TenantContext = Depends(require("calls:tr
     try:
         content, media_type = provider.fetch_recording(app_id, interaction_id)  # type: ignore[attr-defined]
     except ProviderError as exc:
-        raise AppError(f"Recording unavailable: {exc}", code="provider_error", status_code=502)
+        raise AppError(customer_error(exc, "load this recording"), code="provider_error", status_code=502)
     audit_ctx(db, ctx, "call.recording_accessed", "call", call.id)
     db.commit()
     ext = "mp3" if "mpeg" in media_type else "wav"
@@ -133,7 +133,7 @@ def terminate(call_id: uuid.UUID, ctx: TenantContext = Depends(require("calls:ha
     try:
         get_provider(call.provider).terminate_call(call.provider_call_id)
     except ProviderError as exc:
-        raise AppError(f"Provider error: {exc}", code="provider_error", status_code=502)
+        raise AppError(customer_error(exc, "end this call"), code="provider_error", status_code=502)
     audit_ctx(db, ctx, "call.terminate_requested", "call", call.id)
     db.commit()
     return {"status": "termination_requested"}  # final state arrives via the signed call_ended webhook
@@ -186,7 +186,7 @@ def test_call(body: TestCallIn, ctx: TenantContext = Depends(require("agents:tes
             )
         )
     except ProviderError as exc:
-        raise AppError(f"Provider error: {exc}", code="provider_error", status_code=502)
+        raise AppError(customer_error(exc, "place this call"), code="provider_error", status_code=502)
     audit_ctx(db, ctx, "call.test_placed", "agent", agent.id, provider=provider.name)
     db.commit()
     return {"provider": provider.name, "provider_call_id": pcid, "is_mock": provider.name == "mock"}

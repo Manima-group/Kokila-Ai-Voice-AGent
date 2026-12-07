@@ -66,7 +66,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!loading && !me) router.replace(`/login?next=${encodeURIComponent(path)}`);
-    if (!loading && me && !membership && me.is_superadmin && !path.startsWith("/admin")) router.replace("/admin");
+    if (!loading && me && !membership && me.is_superadmin && !path.startsWith("/admin") && !path.startsWith("/account")) router.replace("/admin");
   }, [loading, me, membership, router, path]);
 
   if (loading || !me) return <Loading label="Checking your session…" />;
@@ -226,6 +226,7 @@ function ProfileMenu({ name, email, role, onSignOut }: { name: string; email: st
             {role && <div className="mt-1 text-xs text-muted">{role.replace("_", " ")}</div>}
           </div>
           <Link href="/settings" className="block rounded-lg px-3 py-2 text-sm hover:bg-panel" onClick={() => setOpen(false)}>Settings</Link>
+          <Link href="/account/security" className="block rounded-lg px-3 py-2 text-sm hover:bg-panel" onClick={() => setOpen(false)}>Security &amp; two-factor login</Link>
           <button className="block w-full rounded-lg px-3 py-2 text-left text-sm text-red-600 hover:bg-red-50" onClick={onSignOut}>Sign out</button>
         </div>
       )}

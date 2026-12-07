@@ -1,5 +1,36 @@
 # Changelog
 
+## [0.7.0] — 2026-12-08 — Account security
+### Added
+- **Two-factor login:** authenticator-app codes with 10 recovery codes (profile menu → Security). Login asks for the
+  code after the password; codes can't be replayed; wrong codes count toward the account lock. In production, Super
+  Admin pages require it.
+- **Forgot password:** reset link by email, valid 30 minutes and once; resetting signs out every device. Without SMTP
+  keys (development) the link is printed in the API log; production requires `SMTP_HOST` and a real `SMTP_FROM`.
+### Changed
+- Rate limiting fails closed (503) in production when Redis is unreachable; development still fails open.
+- Sarvam `Kokila-runtime` version 4: callers hear the workspace's own greeting (`{{kokila_greeting}}`) in every
+  language instead of a fixed intro; set `SARVAM_RUNTIME_APP_VERSION=4`.
+
+## [0.6.3] — 2026-12-08 — Lead stage and requirement from Sarvam calls
+### Added
+- Sarvam runtime agent post-call fields (`outcome`, `customer_name`, `interest`, `budget`, `timeline`, `callback_at`,
+  `sentiment`) sort each lead: the outcome sets the stage and score, the requirement lands in the lead's details, the
+  name fills the contact, and `callback_at` becomes the next follow-up time. Documented in `SARVAM_GO_LIVE.md` (A3b).
+### Fixed
+- Variables Kokila sends the runtime agent (prompt, greeting, tool token) and internal `_` ids no longer end up in call
+  details or lead qualification when Sarvam echoes them back.
+## [0.6.2] — 2026-12-08 — White-label: workspaces only see Kokila
+### Changed
+- Voice-provider failures reach workspaces as Kokila-branded messages with a support reference (`ref KK-XXXXXX`);
+  the vendor name and raw API body are logged server-side only. Covers test calls, ending a call, recordings,
+  publishing, number setup, line updates, campaign attempts and the assistant's LLM errors. Vendor-side account
+  problems (balance, keys, quota) read "Kokila calling is temporarily unavailable".
+- Choosing an agent fills in its caller ID automatically (the number assigned to that agent, or the workspace's only
+  callable number) on Voice testing, New campaign and Instant leads; it can still be changed.
+- Workspace pages never name the voice vendor: agents and calls show "Kokila Voice" (or "Test mode"), and the voice
+  testing, agents and onboarding copy no longer mentions a provider.
+
 ## [0.6.1] — 2026-12-07 — Sarvam outbound webhook fix
 ### Fixed
 - Calls through Sarvam failed with `422 webhook_config.url: Field required` when `SARVAM_WEBHOOK_ID` was set. Kokila

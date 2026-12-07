@@ -10,6 +10,7 @@ import { ErrorBox, Field, PageHeader } from "@/components/ui";
 import { useApi } from "@/hooks/useApi";
 import { api } from "@/lib/api";
 import type { Agent, PhoneNumber } from "@/types";
+import { numberForAgent } from "@/lib/numbers";
 
 const hm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "HH:MM");
 const schema = z
@@ -37,10 +38,15 @@ export default function NewCampaign() {
   const agents = useApi<Agent[]>("/agents");
   const numbers = useApi<PhoneNumber[]>("/phone-numbers");
   const [error, setError] = useState<unknown>(null);
-  const { register, handleSubmit, formState } = useForm<Form, unknown, Out>({
+  const { register, handleSubmit, formState, setValue } = useForm<Form, unknown, Out>({
     resolver: zodResolver(schema),
     defaultValues: { purpose: "sales", window_start: "10:00", window_end: "19:00", max_concurrency: 2, max_attempts: 2, retry_delay_minutes: 120, max_calls_per_minute: 10, dedupe_days: 30, max_minutes: "" },
   });
+  // Picking an agent picks the caller ID assigned to it (still changeable).
+  const pickNumberFor = (agentId: string) => {
+    const n = numberForAgent(numbers.data, agentId);
+    if (agentId && n) setValue("from_phone_number_id", n.id, { shouldValidate: true });
+  };
   const submit = handleSubmit(async (v) => {
     setError(null);
     try {
@@ -59,7 +65,7 @@ export default function NewCampaign() {
         <Field label="Name" error={e.name?.message}><input className="input" {...register("name")} /></Field>
         <Field label="Purpose" error={e.purpose?.message} hint="Contacts need a granted consent with this exact purpose"><input className="input" {...register("purpose")} /></Field>
         <Field label="Agent" error={e.agent_id?.message}>
-          <select className="input" {...register("agent_id")}><option value="">Select…</option>{agents.data?.filter((a) => a.status === "published").map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
+          <select className="input" {...register("agent_id", { onChange: (e) => pickNumberFor(e.target.value) })}><option value="">Select…</option>{agents.data?.filter((a) => a.status === "published").map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
         </Field>
         <Field label="Caller ID number" error={e.from_phone_number_id?.message}>
           <select className="input" {...register("from_phone_number_id")}><option value="">Select…</option>{numbers.data?.filter((n) => n.outbound_enabled).map((n) => <option key={n.id} value={n.id}>{n.e164} {n.label ? `(${n.label})` : ""}</option>)}</select>
