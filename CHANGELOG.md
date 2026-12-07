@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.6.2] — 2026-12-08 — White-label: workspaces only see Kokila
+### Changed
+- Voice-provider failures reach workspaces as Kokila-branded messages with a support reference (`ref KK-XXXXXX`);
+  the vendor name and raw API body are logged server-side only. Covers test calls, ending a call, recordings,
+  publishing, number setup, line updates, campaign attempts and the assistant's LLM errors. Vendor-side account
+  problems (balance, keys, quota) read "Kokila calling is temporarily unavailable".
+- Workspace pages never name the voice vendor: agents and calls show "Kokila Voice" (or "Test mode"), and the voice
+  testing, agents and onboarding copy no longer mentions a provider.
+
 ## [0.6.1] — 2026-12-07 — Sarvam outbound webhook fix
 ### Fixed
 - Calls through Sarvam failed with `422 webhook_config.url: Field required` when `SARVAM_WEBHOOK_ID` was set. Kokila

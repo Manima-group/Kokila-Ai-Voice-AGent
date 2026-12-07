@@ -49,7 +49,7 @@ export default function VoiceTest() {
       </div>
       <div className="card space-y-4">
         {mode === "simulate" ? <MockNotice /> : (
-          <p className="rounded-lg bg-panel px-4 py-2 text-xs text-muted">Places a real call through the configured provider to your own number. Requires a live provider (not mock mode), a published agent and an active plan. Results appear in Call history after the provider sends signed events.</p>
+          <p className="rounded-lg bg-panel px-4 py-2 text-xs text-muted">Kokila calls your own number with this agent. Needs a published agent and an active plan or credits. The call appears in Conversations a few seconds after it ends.</p>
         )}
         <Field label="Agent">
           <select className="input" value={agentId} onChange={(e) => setAgentId(e.target.value)}>
@@ -75,7 +75,7 @@ export default function VoiceTest() {
         <button className="btn-primary" disabled={busy || published.length === 0} onClick={go}>{busy ? "Running…" : mode === "simulate" ? "Run simulation" : "Place test call"}</button>
         {result && (
           <div className="rounded-lg border border-line bg-panel p-4 text-sm">
-            {typeof result.call_id === "string" ? <>Simulation stored. <Link className="text-brand-700 underline" href={`/calling-agent/calls/${result.call_id}`}>Open call detail</Link></> : <>Provider call id: <code>{String(result.provider_call_id)}</code></>}
+            {typeof result.call_id === "string" ? <>Simulation stored. <Link className="text-brand-700 underline" href={`/calling-agent/calls/${result.call_id}`}>Open call detail</Link></> : <>Calling now. Your phone should ring in a few seconds.</>}
           </div>
         )}
       </div>
