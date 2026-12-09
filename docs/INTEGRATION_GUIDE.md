@@ -13,7 +13,10 @@ Connections are **read-only by default**, stored encrypted, and marked **Connect
 ## Razorpay (payments)
 - `.env`: `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` (test keys start with `rzp_test_`) enable checkout. `RAZORPAY_WEBHOOK_SECRET` enables the webhook. The secret key never reaches the browser: the API returns only the key id with each order.
 - Flow: **Credits & billing** → `POST /billing/credits/topup` or `/billing/checkout` creates the order (minimum ₹1) → Razorpay Standard Checkout → `POST /billing/verify` checks the signature (HMAC-SHA256 of `order_id|payment_id`, 400 on mismatch) and confirms capture with Razorpay → credits or plan plus GST invoice.
-- Webhook (recommended, backup for closed browsers): Razorpay → Settings → Webhooks → URL `https://<api host>/api/v1/webhooks/razorpay`, events `payment.captured`, `payment.failed`, `order.paid`, secret = `RAZORPAY_WEBHOOK_SECRET`.
+- Webhook (recommended, backup for closed browsers): Razorpay → Settings → Webhooks → URL `https://<api host>/api/v1/webhooks/razorpay`, events `payment.captured`, `payment.failed`, `order.paid`, `refund.processed`, secret = `RAZORPAY_WEBHOOK_SECRET`.
+- Missed webhooks: every 10 minutes the worker asks Razorpay about orders still pending after 5 minutes and settles captured ones the same way; orders unpaid after 3 days become `expired`.
+- Refunds (issued from the Razorpay dashboard): `refund.processed` marks the payment `partially_refunded` / `refunded`, removes the refunded share of credits from the balance (it can go below zero if they were spent) and marks the invoice. Plan refunds are recorded; cancel the plan in Super Admin if needed.
+- Production refuses to start without `RAZORPAY_KEY_ID` (a live `rzp_live_` key), `RAZORPAY_KEY_SECRET` and `RAZORPAY_WEBHOOK_SECRET`. Development without keys runs normally and shows payments as not configured.
 - Bad keys show "Razorpay rejected the API keys" (`payment_provider_auth`, 502).
 - Test in Test Mode with UPI `success@razorpay` or Razorpay's test cards.
 

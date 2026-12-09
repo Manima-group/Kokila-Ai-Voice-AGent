@@ -1,5 +1,17 @@
 # Implementation Progress
 
+## Checkpoint — 9 Dec 2026 · Razorpay operations (branch `razorpay-integration-replica-latest`, from `main-replica-latest`)
+Checkout, verify and webhook already existed. Added: reconciliation of payments whose webhook never arrived
+(Celery `kokila.reconcile_payments`, 10 min), refunds via `refund.processed`, production check for live keys.
+
+| Check | Result |
+|---|---|
+| `pytest -q` (PostgreSQL 16, Redis 7) | 167 passed, 0 failed (4 new in `test_razorpay_operations.py`) |
+| `ruff`, `mypy app`, `tsc --noEmit`, `npm run lint` | pass (1 known lint warning) |
+
+Not verified: live Razorpay test-mode payment, refund and reconciliation against Razorpay's servers (needs keys).
+
+
 ## Checkpoint — 8 Dec 2026 (night) · account security (branch `feature/auth-hardening`, stacked on #18)
 Built: TOTP two-factor login with recovery codes and Super Admin enforcement in production; password reset by email
 (stdlib SMTP, dev log fallback, production config guard); rate limiter fails closed in production. Migration 0008.

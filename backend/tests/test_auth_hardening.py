@@ -87,6 +87,9 @@ def test_production_requires_smtp():
         voice_provider="retell",
         retell_api_key="key_x",
         cookie_secure=True,
+        razorpay_key_id="rzp_live_placeholder",
+        razorpay_key_secret="placeholder",
+        razorpay_webhook_secret="placeholder",
     )
     with pytest.raises(ValueError, match="SMTP_HOST"):
         Settings(**base, smtp_host="")

@@ -20,6 +20,7 @@ celery_app.conf.update(
         "retry-webhooks": {"task": "kokila.retry_failed_webhooks", "schedule": 60.0},
         "reconcile-appointments": {"task": "kokila.reconcile_appointments", "schedule": 300.0},
         "expire-subscriptions": {"task": "kokila.expire_subscriptions", "schedule": 3600.0},
+        "reconcile-payments": {"task": "kokila.reconcile_payments", "schedule": 600.0},
         "charge-number-rentals": {"task": "kokila.charge_number_rentals", "schedule": 3600.0},
         "apply-retention": {"task": "kokila.apply_retention", "schedule": 86400.0},
         "purge-raw-events": {"task": "kokila.purge_raw_events", "schedule": 86400.0},
