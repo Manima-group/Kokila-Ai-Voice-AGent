@@ -256,8 +256,11 @@ def cancel_subscription(ctx: TenantContext = Depends(require("billing:write")), 
 
 
 # ---- Razorpay webhook --------------------------------------------------------------------------------------------
+ACTIVATED = ("captured", "partially_refunded", "refunded")
+
+
 def activate_from_payment(db: Session, tx: PaymentTransaction, payment_id: str, amount: int) -> None:
-    if tx.status == "captured":
+    if tx.status in ACTIVATED:  # already activated (refunds keep it activated): a late event changes nothing
         return
     if amount != tx.amount_minor:
         raise AppError("Captured amount mismatch", code="amount_mismatch")
@@ -317,12 +320,17 @@ def activate_from_payment(db: Session, tx: PaymentTransaction, payment_id: str, 
             )
         )
     audit(db, "billing.payment_captured", tenant_id=tx.tenant_id, actor_type="provider", resource_type="payment", resource_id=tx.id)
+    db.flush()
+    for refund_id, refund_amount in dict((tx.meta or {}).get("pending_refunds", {})).items():
+        apply_refund(db, tx, refund_id, int(refund_amount))
 
 
 PENDING = ("created", "client_verified")
 
 
-def reconcile_payments(db: Session, *, now: datetime | None = None, grace_minutes: int = 5, expire_after_days: int = 3) -> dict:
+def reconcile_payments(
+    db: Session, *, now: datetime | None = None, grace_minutes: int = 5, expire_after_days: int = 3, max_orders: int = 5000, page_size: int = 200
+) -> dict:
     """Settle payments whose webhook never arrived (browser closed, webhook down): ask Razorpay about each pending
     order. A captured payment of the right amount activates the purchase exactly as the webhook would; orders still
     unpaid after `expire_after_days` are marked expired. Safe to run repeatedly."""
@@ -331,13 +339,29 @@ def reconcile_payments(db: Session, *, now: datetime | None = None, grace_minute
         return {"skipped": "payments not configured"}
     client = razorpay_client()
     stats = {"checked": 0, "settled": 0, "expired": 0, "errors": 0}
-    pending = db.scalars(
-        select(PaymentTransaction)
+    eligible = (
+        select(PaymentTransaction.id, PaymentTransaction.created_at)
         .where(PaymentTransaction.status.in_(PENDING), PaymentTransaction.created_at < now - timedelta(minutes=grace_minutes))
-        .order_by(PaymentTransaction.created_at)
-        .limit(200)
-    ).all()
-    for tx in pending:
+        .order_by(PaymentTransaction.created_at, PaymentTransaction.id)
+    )
+    ids: list[uuid.UUID] = []
+    cursor = None
+    while len(ids) < max_orders:  # keyset pages, so old unpaid orders can't hide newer paid ones
+        q = (
+            eligible
+            if cursor is None
+            else eligible.where(
+                (PaymentTransaction.created_at > cursor[1]) | ((PaymentTransaction.created_at == cursor[1]) & (PaymentTransaction.id > cursor[0]))
+            )
+        )
+        page = db.execute(q.limit(page_size)).all()
+        if not page:
+            break
+        ids += [r[0] for r in page]
+        cursor = page[-1]
+    for tx in (db.get(PaymentTransaction, i) for i in ids[:max_orders]):
+        if tx is None:
+            continue
         stats["checked"] += 1
         try:
             result = client.order.payments(tx.razorpay_order_id)
@@ -366,11 +390,18 @@ def apply_refund(db: Session, tx: PaymentTransaction, refund_id: str, amount: in
     below zero if they were already spent, which blocks new calls until topped up). Plan refunds are recorded and
     audited; the plan itself is left for the Super Admin to cancel."""
     refunds = dict((tx.meta or {}).get("refunds", {}))
-    if refund_id in refunds or tx.status not in ("captured", "partially_refunded"):
+    if refund_id in refunds:
+        return
+    if tx.status in PENDING:
+        # Webhooks can arrive out of order: keep the refund and apply it as soon as the capture is recorded.
+        tx.meta = {**(tx.meta or {}), "pending_refunds": {**(tx.meta or {}).get("pending_refunds", {}), refund_id: int(amount)}}
+        return
+    if tx.status not in ("captured", "partially_refunded"):
         return
     refunds[refund_id] = int(amount)
     total = sum(refunds.values())
-    tx.meta = {**(tx.meta or {}), "refunds": refunds}
+    pending = {k: v for k, v in (tx.meta or {}).get("pending_refunds", {}).items() if k != refund_id}
+    tx.meta = {**(tx.meta or {}), "refunds": refunds, "pending_refunds": pending}
     tx.status = "refunded" if total >= tx.amount_minor else "partially_refunded"
     if tx.purpose == "credits" and tx.amount_minor:
         from app.credits.service import apply_entry

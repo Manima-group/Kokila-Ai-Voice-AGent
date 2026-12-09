@@ -6,7 +6,7 @@ Checkout, verify and webhook already existed. Added: reconciliation of payments 
 
 | Check | Result |
 |---|---|
-| `pytest -q` (PostgreSQL 16, Redis 7) | 167 passed, 0 failed (4 new in `test_razorpay_operations.py`) |
+| `pytest -q` (PostgreSQL 16, Redis 7) | 170 passed, 0 failed (7 new in `test_razorpay_operations.py`) |
 | `ruff`, `mypy app`, `tsc --noEmit`, `npm run lint` | pass (1 known lint warning) |
 
 Not verified: live Razorpay test-mode payment, refund and reconciliation against Razorpay's servers (needs keys).

@@ -137,6 +137,61 @@ def test_refund_reverses_credits_once(client, db, rzp):
     assert sorted(e.amount_minor for e in entries) == [-50000, -50000]
 
 
+def _captured(order, pay_id):
+    return {"event": "payment.captured", "payload": {"payment": {"entity": {"id": pay_id, "order_id": order["order_id"], "amount": order["amount_minor"]}}}}
+
+
+def _refund(order, pay_id, refund_id, amount):
+    return {
+        "event": "refund.processed",
+        "payload": {
+            "refund": {"entity": {"id": refund_id, "payment_id": pay_id, "amount": amount}},
+            "payment": {"entity": {"id": pay_id, "order_id": order["order_id"], "amount": order["amount_minor"]}},
+        },
+    }
+
+
+def test_refund_that_arrives_before_the_capture_is_applied_on_capture(client, db, rzp):
+    h, tid, _ = register(client)
+    client.post("/api/v1/billing/credits/mode", json={"billing_mode": "prepaid"}, headers=h)
+    order = _topup(client, h)
+    start = _balance(db, tid)
+    assert _webhook(client, _refund(order, "pay_EARLY", "rfnd_early", order["amount_minor"] // 2), "evt_early").json()["status"] == "processed"
+    assert _balance(db, tid) == start  # nothing to reverse yet
+    _webhook(client, _captured(order, "pay_EARLY"), "evt_cap")
+    assert _balance(db, tid) == start + 50000  # full credits added, refunded half removed
+    tx = db.scalar(select(PaymentTransaction).where(PaymentTransaction.razorpay_order_id == order["order_id"]))
+    assert tx.status == "partially_refunded" and tx.meta["pending_refunds"] == {}
+
+
+def test_late_capture_events_after_a_refund_change_nothing(client, db, rzp):
+    h, tid, _ = register(client)
+    client.post("/api/v1/billing/credits/mode", json={"billing_mode": "prepaid"}, headers=h)
+    order = _topup(client, h)
+    _webhook(client, _captured(order, "pay_LATE"), "evt_c1")
+    _webhook(client, _refund(order, "pay_LATE", "rfnd_all", order["amount_minor"]), "evt_r")
+    after_refund = _balance(db, tid)
+    late = _webhook(client, {**_captured(order, "pay_LATE"), "event": "order.paid"}, "evt_c2")
+    assert late.status_code == 200 and late.json()["status"] == "processed"
+    assert _balance(db, tid) == after_refund
+    tx = db.scalar(select(PaymentTransaction).where(PaymentTransaction.razorpay_order_id == order["order_id"]))
+    assert tx.status == "refunded" and len(db.scalars(select(Invoice).where(Invoice.payment_id == tx.id)).all()) == 1
+
+
+def test_reconcile_reaches_paid_orders_behind_many_unpaid_ones(client, db, rzp):
+    h, tid, _ = register(client)
+    client.post("/api/v1/billing/credits/mode", json={"billing_mode": "prepaid"}, headers=h)
+    orders = [_topup(client, h, 500 + i) for i in range(5)]
+    for i, o in enumerate(orders):
+        _age(db, o["order_id"], 60 - i)  # oldest first; the paid one is the newest
+    paid = orders[-1]
+    rzp.orders[paid["order_id"]]["payments"] = [{"id": "pay_DEEP", "status": "captured", "amount": paid["amount_minor"]}]
+    start = _balance(db, tid)
+    stats = billing_router.reconcile_payments(db, page_size=2)
+    assert stats["checked"] == 5 and stats["settled"] == 1
+    assert _balance(db, tid) == start + 50400
+
+
 def test_production_requires_live_razorpay_keys():
     from app.core.config import Settings
 
