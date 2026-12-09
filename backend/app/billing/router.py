@@ -256,8 +256,11 @@ def cancel_subscription(ctx: TenantContext = Depends(require("billing:write")), 
 
 
 # ---- Razorpay webhook --------------------------------------------------------------------------------------------
+ACTIVATED = ("captured", "partially_refunded", "refunded")
+
+
 def activate_from_payment(db: Session, tx: PaymentTransaction, payment_id: str, amount: int) -> None:
-    if tx.status == "captured":
+    if tx.status in ACTIVATED:  # already activated (refunds keep it activated): a late event changes nothing
         return
     if amount != tx.amount_minor:
         raise AppError("Captured amount mismatch", code="amount_mismatch")
@@ -317,6 +320,108 @@ def activate_from_payment(db: Session, tx: PaymentTransaction, payment_id: str, 
             )
         )
     audit(db, "billing.payment_captured", tenant_id=tx.tenant_id, actor_type="provider", resource_type="payment", resource_id=tx.id)
+    db.flush()
+    for refund_id, refund_amount in dict((tx.meta or {}).get("pending_refunds", {})).items():
+        apply_refund(db, tx, refund_id, int(refund_amount))
+
+
+PENDING = ("created", "client_verified")
+
+
+def reconcile_payments(
+    db: Session, *, now: datetime | None = None, grace_minutes: int = 5, expire_after_days: int = 3, max_orders: int = 5000, page_size: int = 200
+) -> dict:
+    """Settle payments whose webhook never arrived (browser closed, webhook down): ask Razorpay about each pending
+    order. A captured payment of the right amount activates the purchase exactly as the webhook would; orders still
+    unpaid after `expire_after_days` are marked expired. Safe to run repeatedly."""
+    now = now or datetime.now(UTC)
+    if not (get_settings().payments_configured or _client_factory):
+        return {"skipped": "payments not configured"}
+    client = razorpay_client()
+    stats = {"checked": 0, "settled": 0, "expired": 0, "errors": 0}
+    eligible = (
+        select(PaymentTransaction.id, PaymentTransaction.created_at)
+        .where(PaymentTransaction.status.in_(PENDING), PaymentTransaction.created_at < now - timedelta(minutes=grace_minutes))
+        .order_by(PaymentTransaction.created_at, PaymentTransaction.id)
+    )
+    ids: list[uuid.UUID] = []
+    cursor = None
+    while len(ids) < max_orders:  # keyset pages, so old unpaid orders can't hide newer paid ones
+        q = (
+            eligible
+            if cursor is None
+            else eligible.where(
+                (PaymentTransaction.created_at > cursor[1]) | ((PaymentTransaction.created_at == cursor[1]) & (PaymentTransaction.id > cursor[0]))
+            )
+        )
+        page = db.execute(q.limit(page_size)).all()
+        if not page:
+            break
+        ids += [r[0] for r in page]
+        cursor = page[-1]
+    for tx in (db.get(PaymentTransaction, i) for i in ids[:max_orders]):
+        if tx is None:
+            continue
+        stats["checked"] += 1
+        try:
+            result = client.order.payments(tx.razorpay_order_id)
+        except Exception:  # noqa: BLE001 - provider down: try again on the next run
+            stats["errors"] += 1
+            continue
+        items = result.get("items", []) if isinstance(result, dict) else []
+        paid = next((p for p in items if p.get("status") == "captured" and int(p.get("amount") or 0) == tx.amount_minor), None)
+        locked = db.scalar(select(PaymentTransaction).where(PaymentTransaction.id == tx.id).with_for_update().execution_options(populate_existing=True))
+        if locked is None or locked.status not in PENDING:
+            db.commit()
+            continue
+        if paid:
+            activate_from_payment(db, locked, paid["id"], int(paid["amount"]))
+            audit(db, "billing.payment_reconciled", tenant_id=locked.tenant_id, actor_type="system", resource_type="payment", resource_id=locked.id)
+            stats["settled"] += 1
+        elif locked.created_at < now - timedelta(days=expire_after_days):
+            locked.status = "expired"
+            stats["expired"] += 1
+        db.commit()
+    return stats
+
+
+def apply_refund(db: Session, tx: PaymentTransaction, refund_id: str, amount: int) -> None:
+    """Record a Razorpay refund once. Credit top-ups lose the refunded share of their credits (the balance may go
+    below zero if they were already spent, which blocks new calls until topped up). Plan refunds are recorded and
+    audited; the plan itself is left for the Super Admin to cancel."""
+    refunds = dict((tx.meta or {}).get("refunds", {}))
+    if refund_id in refunds:
+        return
+    if tx.status in PENDING:
+        # Webhooks can arrive out of order: keep the refund and apply it as soon as the capture is recorded.
+        tx.meta = {**(tx.meta or {}), "pending_refunds": {**(tx.meta or {}).get("pending_refunds", {}), refund_id: int(amount)}}
+        return
+    if tx.status not in ("captured", "partially_refunded"):
+        return
+    refunds[refund_id] = int(amount)
+    total = sum(refunds.values())
+    pending = {k: v for k, v in (tx.meta or {}).get("pending_refunds", {}).items() if k != refund_id}
+    tx.meta = {**(tx.meta or {}), "refunds": refunds, "pending_refunds": pending}
+    tx.status = "refunded" if total >= tx.amount_minor else "partially_refunded"
+    if tx.purpose == "credits" and tx.amount_minor:
+        from app.credits.service import apply_entry
+
+        credits = int(tx.meta.get("credits_minor", 0))
+        reverse = round(credits * int(amount) / tx.amount_minor)
+        if reverse:
+            apply_entry(db, tx.tenant_id, "refund", -reverse, f"refund:{refund_id}", f"Refund {refund_id}: credits removed")
+    invoice = db.scalar(select(Invoice).where(Invoice.payment_id == tx.id))
+    if invoice is not None:
+        invoice.status = tx.status
+    audit(
+        db,
+        "billing.payment_refunded",
+        tenant_id=tx.tenant_id,
+        actor_type="provider",
+        resource_type="payment",
+        resource_id=tx.id,
+        details={"refund_id": refund_id, "amount_minor": int(amount), "status": tx.status},
+    )
 
 
 def _razorpay_webhook(raw: bytes, signature: str | None, event_id: str | None) -> dict:
@@ -338,7 +443,8 @@ def _razorpay_webhook(raw: bytes, signature: str | None, event_id: str | None) -
         raise AppError("Malformed JSON", code="malformed_payload")
     event = payload.get("event", "")
     payment = ((payload.get("payload") or {}).get("payment") or {}).get("entity") or {}
-    dedupe = f"razorpay:{event_id or (payment.get('id', '') + ':' + event)}"
+    refund = ((payload.get("payload") or {}).get("refund") or {}).get("entity") or {}
+    dedupe = f"razorpay:{event_id or (payment.get('id') or refund.get('id', '')) + ':' + event}"
     with SessionLocal() as db:
         we = WebhookEvent(source="razorpay", dedupe_key=dedupe, event_type=event, payload=payload)
         db.add(we)
@@ -346,19 +452,23 @@ def _razorpay_webhook(raw: bytes, signature: str | None, event_id: str | None) -
             db.commit()
         except IntegrityError:
             return {"status": "duplicate"}
-        tx = (
-            db.scalar(select(PaymentTransaction).where(PaymentTransaction.razorpay_order_id == payment.get("order_id")).with_for_update())
-            if payment.get("order_id")
-            else None
-        )
+        if payment.get("order_id"):
+            tx = db.scalar(select(PaymentTransaction).where(PaymentTransaction.razorpay_order_id == payment["order_id"]).with_for_update())
+        elif refund.get("payment_id"):
+            tx = db.scalar(select(PaymentTransaction).where(PaymentTransaction.razorpay_payment_id == refund["payment_id"]).with_for_update())
+        else:
+            tx = None
         if tx is None:
             we.status, we.error = "ignored", "unknown order"
         elif event in ("payment.captured", "order.paid"):
             activate_from_payment(db, tx, payment["id"], int(payment.get("amount", 0)))
             we.tenant_id, we.status = tx.tenant_id, "processed"
         elif event == "payment.failed":
-            if tx.status != "captured":
+            if tx.status in PENDING:
                 tx.status = "failed"
+            we.tenant_id, we.status = tx.tenant_id, "processed"
+        elif event == "refund.processed" and refund.get("id"):
+            apply_refund(db, tx, refund["id"], int(refund.get("amount") or 0))
             we.tenant_id, we.status = tx.tenant_id, "processed"
         else:
             we.status = "ignored"

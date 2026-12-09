@@ -270,7 +270,7 @@ export default function Billing() {
           <h2 className="mb-3 font-semibold">Invoices</h2>
           {invoices.data?.items.length ? (
             <Table head={["Number", "Period", "GST", "Total", "Status"]}>
-              {invoices.data.items.map((i) => <tr key={i.id}><td className="td font-mono text-xs">{i.number}</td><td className="td text-xs">{fmtDate(i.period_start)} – {fmtDate(i.period_end)}</td><td className="td">{fmtINR(i.tax_minor)}</td><td className="td">{fmtINR(i.total_minor)}</td><td className="td"><Badge>{i.status}</Badge></td></tr>)}
+              {invoices.data.items.map((i) => <tr key={i.id}><td className="td font-mono text-xs">{i.number}</td><td className="td text-xs">{fmtDate(i.period_start)} – {fmtDate(i.period_end)}</td><td className="td">{fmtINR(i.tax_minor)}</td><td className="td">{fmtINR(i.total_minor)}</td><td className="td"><Badge>{i.status.replace(/_/g, " ")}</Badge></td></tr>)}
             </Table>
           ) : <p className="text-sm text-muted">No invoices yet.</p>}
         </div>
@@ -278,7 +278,7 @@ export default function Billing() {
           <h2 className="mb-3 font-semibold">Payment history</h2>
           {payments.data?.items.length ? (
             <Table head={["Order", "Amount", "Status", "Date"]}>
-              {payments.data.items.map((p) => <tr key={p.id}><td className="td font-mono text-xs">{p.razorpay_order_id}</td><td className="td">{fmtINR(p.amount_minor)}</td><td className="td"><Badge>{p.status}</Badge></td><td className="td">{fmtDate(p.created_at)}</td></tr>)}
+              {payments.data.items.map((p) => <tr key={p.id}><td className="td font-mono text-xs">{p.razorpay_order_id}</td><td className="td">{fmtINR(p.amount_minor)}</td><td className="td"><Badge>{p.status.replace(/_/g, " ")}</Badge></td><td className="td">{fmtDate(p.created_at)}</td></tr>)}
             </Table>
           ) : <p className="text-sm text-muted">No payments yet.</p>}
         </div>

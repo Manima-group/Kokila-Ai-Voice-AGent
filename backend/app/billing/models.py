@@ -55,7 +55,7 @@ class PaymentTransaction(IdMixin, TimestampMixin, TenantMixin, Base):
     amount_minor: Mapped[int] = mapped_column(Integer)
     currency: Mapped[str] = mapped_column(String(3), default="INR")
     status: Mapped[str] = mapped_column(String(25), default="created")
-    # created | client_verified | captured | failed
+    # created | client_verified | captured | failed | expired | partially_refunded | refunded
     purpose: Mapped[str] = mapped_column(String(30), default="subscription")
     captured_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     meta: Mapped[dict] = mapped_column(JSONB, default=dict)

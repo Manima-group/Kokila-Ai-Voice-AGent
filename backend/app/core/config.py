@@ -114,6 +114,10 @@ class Settings(BaseSettings):
                 problems += [f"{n} is required when VOICE_PROVIDER=sarvam" for n in self.sarvam_missing()]
             if not self.cookie_secure:
                 problems.append("COOKIE_SECURE must be true in production")
+            if not (self.razorpay_key_id and self.razorpay_key_secret and self.razorpay_webhook_secret):
+                problems.append("RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET and RAZORPAY_WEBHOOK_SECRET are required in production")
+            elif not self.razorpay_key_id.startswith("rzp_live_"):
+                problems.append("RAZORPAY_KEY_ID must be a live key (rzp_live_...) in production; test keys take no real money")
             if not self.smtp_host:
                 problems.append("SMTP_HOST is required in production (password-reset emails)")
             if not self.smtp_from or self.smtp_from.endswith((".local", "@example.com")):

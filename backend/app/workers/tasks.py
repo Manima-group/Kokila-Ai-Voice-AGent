@@ -70,6 +70,14 @@ def reconcile_appointments() -> dict:
         return reconcile_pending(db)
 
 
+@celery_app.task(name="kokila.reconcile_payments")
+def reconcile_payments() -> dict:
+    from app.billing.router import reconcile_payments as run
+
+    with SessionLocal() as db:
+        return run(db)
+
+
 @celery_app.task(name="kokila.expire_subscriptions")
 def expire_subscriptions() -> int:
     now = datetime.now(UTC)

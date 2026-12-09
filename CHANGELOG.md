@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.7.1] — 2026-12-09 — Razorpay operations
+### Added
+- Payment reconciliation every 10 minutes: pending orders are checked with Razorpay, captured ones activate as the
+  webhook would (no double credit), unpaid orders expire after 3 days.
+- Refunds: `refund.processed` webhook marks the payment and invoice (partially) refunded and removes the refunded
+  share of credits, once per refund.
+### Changed
+- Production requires live Razorpay keys and the webhook secret at startup.
+
 ## [0.7.0] — 2026-12-08 — Account security
 ### Added
 - **Two-factor login:** authenticator-app codes with 10 recovery codes (profile menu → Security). Login asks for the
