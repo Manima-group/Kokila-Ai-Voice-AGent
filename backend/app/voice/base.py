@@ -37,6 +37,12 @@ def customer_error(exc: BaseException, action: str) -> str:
     ref = "KK-" + secrets.token_hex(3).upper()
     log.error("voice provider failure ref=%s action=%s: %s", ref, action, exc)
     text = str(exc)
+    from app.core.config import get_settings
+
+    if get_settings().demo_mode:
+        from app.core.errors import demo_message
+
+        return f"{demo_message()} (ref {ref})"
     if isinstance(exc, UnsupportedCapability):
         msg = "This feature is not available for your workspace yet."
     elif _PLATFORM.search(text):

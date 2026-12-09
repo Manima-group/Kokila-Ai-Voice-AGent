@@ -115,6 +115,12 @@ def health() -> dict:
     return {"status": "ok", "service": "kokila-api"}
 
 
+@app.get("/api/v1/demo", tags=["ops"])
+def demo_info() -> dict:
+    """Public: whether this deployment is a demo, and who to contact for the full application."""
+    return {"demo_mode": settings.demo_mode, "contact": {"email": settings.demo_contact_email, "phone": settings.demo_contact_phone}}
+
+
 @app.get("/ready", tags=["ops"])
 def ready() -> JSONResponse:
     checks = {"database": "ok", "redis": "ok"}

@@ -16,7 +16,7 @@ from app.auth.router import MAX_FAILED, TokenOut, _issue
 from app.core import totp
 from app.core.config import get_settings
 from app.core.email import send_email
-from app.core.errors import AppError, Unauthorized
+from app.core.errors import AppError, ServiceUnavailable, Unauthorized
 from app.core.ratelimit import auth_rate_limit, check_rate_limit, client_ip
 from app.core.security import decode_mfa_token, decrypt_secret, encrypt_secret, hash_password, sha256_hex, verify_password
 from app.db.session import get_db
@@ -46,6 +46,10 @@ class ResetIn(BaseModel):
 @router.post("/password/forgot", status_code=202, dependencies=[Depends(auth_rate_limit)])
 def forgot_password(body: ForgotIn, request: Request, tasks: BackgroundTasks, db: Session = Depends(get_db)) -> dict:
     """Always the same answer, so the form cannot be used to find out which emails have accounts."""
+    settings = get_settings()
+    if settings.demo_mode and not settings.smtp_host:
+        # A demo deployment without email must not mint reset links that would only land in the server log.
+        raise ServiceUnavailable("Password reset email is not configured")
     email = body.email.strip().lower()
     check_rate_limit(f"pwreset:{sha256_hex(email)}", 3, window_seconds=900)
     user = db.scalar(select(User).where(User.email == email))

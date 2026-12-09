@@ -6,6 +6,7 @@ import { Badge, Empty, ErrorBox, Loading, PageHeader, Stat, Table } from "@/comp
 import { useApi } from "@/hooks/useApi";
 import { api, download, fmtDate, fmtINR } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { demoMessage } from "@/lib/demo";
 import type { Page } from "@/types";
 
 type Plan = { id: string; code: string; name: string; price_minor: number; included_minutes: number; max_agents: number; max_concurrent_calls: number; max_users: number; features: Record<string, boolean>; overage_per_minute_minor: number | null };
@@ -246,7 +247,7 @@ export default function Billing() {
           <Stat label="Limits" value={`${s.plan.max_agents} agents`} hint={`${s.plan.max_concurrent_calls} concurrent calls · ${s.plan.max_users} users`} />
         </div>
       )}
-      {s && !s.billing_configured && <p className="mt-3 text-sm text-muted">Online payments are not configured on this deployment yet.</p>}
+      {s && !s.billing_configured && <p className="mt-3 text-sm text-muted">{demoMessage() ?? "Online payments are not configured on this deployment yet."}</p>}
       <h2 className="mb-3 mt-8 font-semibold">Plans</h2>
       {plans.data?.length ? (
         <div className="grid gap-4 md:grid-cols-3">

@@ -1,5 +1,11 @@
 # Implementation Progress
 
+## Checkpoint — 9 Dec 2026 · Demo deployment (branch `DEMO-LIVE`, from `main-replica-latest` + Razorpay PR #24)
+- `DEMO_MODE` setting, demo-aware error handlers (`app/core/errors.py`), demo message in `customer_error`, `GET /api/v1/demo`, demo banner and demo-aware frontend errors.
+- Tests: `tests/test_demo_mode.py` (8). Full backend suite 178 passed; ruff clean; frontend typecheck, lint (1 pre-existing warning) and build pass.
+- Live check with `DEMO_MODE=true` and no Razorpay keys: credit top-up returns the demo contact message; a too-small amount still returns the validation error; the Razorpay webhook keeps its exact error.
+- Not verified here: a real Sarvam call and a real Razorpay payment on the demo server (need the user's keys and server).
+
 ## Checkpoint — 9 Dec 2026 · Razorpay operations (branch `razorpay-integration-replica-latest`, from `main-replica-latest`)
 Checkout, verify and webhook already existed. Added: reconciliation of payments whose webhook never arrived
 (Celery `kokila.reconcile_payments`, 10 min), refunds via `refund.processed`, production check for live keys.

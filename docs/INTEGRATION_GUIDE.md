@@ -10,6 +10,12 @@ Connections are **read-only by default**, stored encrypted, and marked **Connect
 | n8n | Implemented (signed webhooks) | HMAC secret | Receives Kokila events |
 | Zoho CRM, Tally, Salesforce, SAP, Dynamics, Gmail, Outlook, WhatsApp, Teams, Slack | **Planned** | — | Not yet implemented; need vendor sandbox accounts |
 
+## Demo deployment
+
+Set `DEMO_MODE=true` (with `DEMO_CONTACT_EMAIL` / `DEMO_CONTACT_PHONE`) for a public demo. Every page shows a demo
+banner; payment, voice-provider, minutes/credit and server errors show the demo contact message. Production then
+starts with Razorpay test keys (or none) and without SMTP; every other production check still applies.
+
 ## Razorpay (payments)
 - `.env`: `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` (test keys start with `rzp_test_`) enable checkout. `RAZORPAY_WEBHOOK_SECRET` enables the webhook. The secret key never reaches the browser: the API returns only the key id with each order.
 - Flow: **Credits & billing** → `POST /billing/credits/topup` or `/billing/checkout` creates the order (minimum ₹1) → Razorpay Standard Checkout → `POST /billing/verify` checks the signature (HMAC-SHA256 of `order_id|payment_id`, 400 on mismatch) and confirms capture with Razorpay → credits or plan plus GST invoice.

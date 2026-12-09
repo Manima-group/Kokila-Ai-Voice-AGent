@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.7.2] — 2026-12-09 — Demo deployment (branch `DEMO-LIVE`)
+### Added
+- `DEMO_MODE=true`: payment, voice-provider, minutes/credit and unexpected server errors show "This is a demo version
+  of Kokila … contact business@manima.co.in or call the Kokila team on +91 93912 67369" instead of the raw error.
+  Input errors (wrong password, invalid phone, amount too small) keep their own message. Webhooks, the public
+  agent-tool API, lead intake and the voice engine keep exact errors, so a voice agent never reads a sales line to a caller.
+- Orange demo banner on every page with the contact email and phone; `GET /api/v1/demo` reports demo mode.
+- Forgot-password on a demo without SMTP shows the demo message instead of writing the reset link to the log.
+### Changed
+- In demo mode, production starts with Razorpay test keys (or none) and without SMTP. All other production checks
+  (secrets, cookies, voice provider, Super Admin two-factor) still apply.
+
 ## [0.7.1] — 2026-12-09 — Razorpay operations
 ### Added
 - Payment reconciliation every 10 minutes: pending orders are checked with Razorpay, captured ones activate as the

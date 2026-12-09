@@ -11,6 +11,10 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     environment: Literal["development", "test", "staging", "production"] = "development"
+    # Demo deployment: payment, voice-provider and server errors show a "this is a demo" contact message instead.
+    demo_mode: bool = False
+    demo_contact_email: str = "business@manima.co.in"
+    demo_contact_phone: str = "+91 93912 67369"
     app_name: str = "Kokila"
     public_base_url: str = "http://localhost:8000"
     frontend_url: str = "http://localhost:3000"
@@ -114,13 +118,15 @@ class Settings(BaseSettings):
                 problems += [f"{n} is required when VOICE_PROVIDER=sarvam" for n in self.sarvam_missing()]
             if not self.cookie_secure:
                 problems.append("COOKIE_SECURE must be true in production")
-            if not (self.razorpay_key_id and self.razorpay_key_secret and self.razorpay_webhook_secret):
+            if self.demo_mode:
+                pass  # demo: test Razorpay keys (or none) and no SMTP are allowed; errors show the demo contact message
+            elif not (self.razorpay_key_id and self.razorpay_key_secret and self.razorpay_webhook_secret):
                 problems.append("RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET and RAZORPAY_WEBHOOK_SECRET are required in production")
             elif not self.razorpay_key_id.startswith("rzp_live_"):
                 problems.append("RAZORPAY_KEY_ID must be a live key (rzp_live_...) in production; test keys take no real money")
-            if not self.smtp_host:
+            if not self.demo_mode and not self.smtp_host:
                 problems.append("SMTP_HOST is required in production (password-reset emails)")
-            if not self.smtp_from or self.smtp_from.endswith((".local", "@example.com")):
+            if not self.demo_mode and (not self.smtp_from or self.smtp_from.endswith((".local", "@example.com"))):
                 problems.append("SMTP_FROM must be a real sender address in production, e.g. no-reply@manima.co.in")
             if problems:
                 raise ValueError("; ".join(problems))

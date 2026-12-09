@@ -1,3 +1,5 @@
+import { demoMessage, loadDemoInfo } from "@/lib/demo";
+
 // Thin API client. Access token lives in memory; the refresh token is an httpOnly cookie set by the API.
 export class ApiError extends Error {
   constructor(
@@ -61,7 +63,13 @@ export async function api<T = unknown>(path: string, opts: Options = {}): Promis
     headers["Content-Type"] = "application/json";
     body = JSON.stringify(opts.body);
   }
-  const res = await fetch(`/api/v1${path}`, { method: opts.method ?? "GET", headers, body, credentials: "same-origin" });
+  let res: Response;
+  try {
+    res = await fetch(`/api/v1${path}`, { method: opts.method ?? "GET", headers, body, credentials: "same-origin" });
+  } catch {
+    const demo = demoMessage(await loadDemoInfo());
+    throw new ApiError(0, "network_error", demo ?? "Could not reach Kokila. Check your connection and try again.");
+  }
   if (res.status === 401 && opts.retry !== false && !path.startsWith("/auth/")) {
     if (await refreshSession()) return api<T>(path, { ...opts, retry: false });
   }
@@ -69,7 +77,9 @@ export async function api<T = unknown>(path: string, opts: Options = {}): Promis
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const err = data?.error ?? {};
-    throw new ApiError(res.status, err.code ?? "error", err.message ?? `Request failed (${res.status})`, err.details);
+    // The API already words demo errors; a gateway error with no body (API down) gets the same message here.
+    const fallback = res.status >= 500 ? demoMessage(await loadDemoInfo()) : null;
+    throw new ApiError(res.status, err.code ?? "error", err.message ?? fallback ?? `Request failed (${res.status})`, err.details);
   }
   return data as T;
 }

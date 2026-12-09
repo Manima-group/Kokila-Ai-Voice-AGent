@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import DemoBanner from "@/components/DemoBanner";
 import { Providers } from "@/lib/auth";
 
 import "./globals.css";
@@ -13,6 +14,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en">
       <body>
+        <DemoBanner />
         <Providers>{children}</Providers>
       </body>
     </html>
