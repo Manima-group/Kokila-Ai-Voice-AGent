@@ -105,10 +105,12 @@ def test_forgot_password_without_email_on_demo(demo, monkeypatch):
 
 
 def test_production_demo_starts_without_live_payment_or_smtp():
+    from cryptography.fernet import Fernet
+
     base = dict(
         environment="production",
         jwt_secret="x" * 40,
-        encryption_key="a2V5LWZvci1wcm9kdWN0aW9uLXRlc3RzLW9ubHktMzI=",
+        encryption_key=Fernet.generate_key().decode(),  # throwaway key for this test only
         voice_provider="retell",
         retell_api_key="key",
         cookie_secure=True,
