@@ -459,16 +459,13 @@ def call_context(provider_agent_id: str, from_number: str | None = None) -> tupl
         if agent is None or tenant is None:
             raise ProviderError("Unknown agent; publish it again", retryable=False)
         if from_number is not None:
+            from app.core.demo import is_public_demo
             from app.telephony.models import PhoneNumber
 
-            own = db.scalar(
-                select(PhoneNumber.id).where(
-                    PhoneNumber.tenant_id == tenant.id,
-                    PhoneNumber.e164 == from_number,
-                    PhoneNumber.status == "active",
-                    PhoneNumber.rental_status != "overdue",
-                )
-            )
+            conds = [PhoneNumber.tenant_id == tenant.id, PhoneNumber.e164 == from_number, PhoneNumber.status == "active"]
+            if not is_public_demo():  # the public demo does not charge number rent (see charge_number_rentals)
+                conds.append(PhoneNumber.rental_status != "overdue")
+            own = db.scalar(select(PhoneNumber.id).where(*conds))
             if own is None:  # numbers are shared platform stock: only call from a number this workspace rents
                 raise ProviderError("Call from one of your own active Kokila numbers", retryable=False)
         return agent_variables(db, tenant, agent)

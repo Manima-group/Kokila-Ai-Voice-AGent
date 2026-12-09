@@ -29,6 +29,8 @@ _DEMO_CODES = {
     "plan_missing",
 }
 _PAYMENT_PREFIXES = ("/api/v1/billing",)  # includes /billing/credits
+# Public demo: "you have run out" codes become the shared-pool message with Manima's contact details.
+_POOL_CODES = {"insufficient_credits", "minutes_exhausted", "entitlement_exceeded", "subscription_inactive", "plan_missing"}
 
 
 def demo_message() -> str:
@@ -111,6 +113,15 @@ class ServiceUnavailable(AppError):
 def install_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(AppError)
     async def _app_error(request: Request, exc: AppError) -> JSONResponse:
+        from app.core.demo import is_public_demo, pool_empty_message
+
+        if is_public_demo() and exc.code in _POOL_CODES and not request.url.path.startswith(_MACHINE_PREFIXES):
+            log.warning("public demo pool empty on %s: %s %s", request.url.path, exc.code, exc.message)
+            return JSONResponse(
+                status_code=403,
+                content=_error_body("demo_credits_exhausted", pool_empty_message(), True),
+                headers={"x-kokila-error-code": "demo_credits_exhausted"},
+            )
         demo = _demo_applies(request.url.path, exc.status_code, exc.code)
         if demo:
             log.warning("demo mode hid error on %s: %s %s", request.url.path, exc.code, exc.message)

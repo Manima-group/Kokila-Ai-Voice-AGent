@@ -1,7 +1,7 @@
 import uuid
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends, Query, Response
+from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -164,28 +164,79 @@ class SimulateIn(BaseModel):
     language: str = "en"
 
 
+@router.get("/test/allowance")
+def test_allowance(request: Request, ctx: TenantContext = Depends(require("agents:test")), db: Session = Depends(get_db)) -> dict:
+    """Public test demo: how much demo call time this visitor (browser + network) and the shared pool have left."""
+    from app.core import demo
+
+    if not demo.is_public_demo():
+        return {"demo_public": False}
+    s = get_settings()
+    left = demo.allowance(None, demo.device_id(request), demo.client_ip(request))
+    pool = demo.pool_left_minor(db, ctx.tenant_id)
+    per_call = demo.demo_call_cost_minor(db)
+    return {
+        "demo_public": True,
+        "seconds_left": left.seconds_left,
+        "person_seconds": s.demo_person_seconds,
+        "call_seconds": s.demo_call_seconds,
+        "pool_minor": pool,
+        "pool_empty": pool < per_call,
+        "pool_low": pool < per_call * 5,
+    }
+
+
 @router.post("/test")
-def test_call(body: TestCallIn, ctx: TenantContext = Depends(require("agents:test")), db: Session = Depends(get_db)) -> dict:
+def test_call(body: TestCallIn, request: Request, ctx: TenantContext = Depends(require("agents:test")), db: Session = Depends(get_db)) -> dict:
     """Place a real outbound test call to the requester's own number via the configured provider."""
+    from app.core import demo
+
     agent = get_owned(db, Agent, body.agent_id, ctx)
     if agent.status != "published" or not agent.provider_agent_id:
         raise AppError("Publish the agent first", code="agent_not_published", status_code=409)
-    check_call_allowed(db, ctx.tenant_id)
+    to_number = normalize_e164(body.to_number)
+    reserved: dict[str, str] | None = None
+    hold_minor = 0
+    if demo.is_public_demo():
+        # Shared pool first (it applies to everyone), then this person's and this network's allowance.
+        hold_minor = demo.demo_call_cost_minor(db, agent.voice_tier)
+        if demo.pool_left_minor(db, ctx.tenant_id) < hold_minor:
+            raise demo.DemoLimit(demo.pool_empty_message(), code="demo_credits_exhausted")
+        reserved = demo.reserve_call(to_number, demo.device_id(request), demo.client_ip(request))
+    try:
+        check_call_allowed(db, ctx.tenant_id)
+    except AppError:
+        if reserved:
+            demo.release(reserved)
+        raise
     from app.voice.base import OutboundRequest
 
     provider = get_provider(agent.provider)
     key = f"test-{uuid.uuid4().hex}"
+    if reserved and hold_minor:
+        # Take a whole demo call from the pool now, so the pool runs out even if a call's result never arrives.
+        from app.credits.service import apply_entry
+
+        apply_entry(db, ctx.tenant_id, "call", -hold_minor, f"demo:{key}", f"Demo test call · up to {get_settings().demo_call_seconds}s", agent_id=agent.id)
+        db.commit()
     try:
         pcid = provider.initiate_outbound_call(
             OutboundRequest(
                 from_number=normalize_e164(body.from_number),
-                to_number=normalize_e164(body.to_number),
+                to_number=to_number,
                 provider_agent_id=agent.provider_agent_id,
                 idempotency_key=key,
                 metadata={"kokila_tenant_id": str(ctx.tenant_id), "kokila_test_call": "1"},
             )
         )
     except ProviderError as exc:
+        if reserved:
+            demo.release(reserved)
+            if hold_minor:
+                from app.credits.service import apply_entry
+
+                apply_entry(db, ctx.tenant_id, "adjustment", hold_minor, f"demo-refund:{key}", "Demo test call not placed · refunded", agent_id=agent.id)
+                db.commit()
         raise AppError(customer_error(exc, "place this call"), code="provider_error", status_code=502)
     audit_ctx(db, ctx, "call.test_placed", "agent", agent.id, provider=provider.name)
     db.commit()

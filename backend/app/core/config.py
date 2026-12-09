@@ -15,6 +15,12 @@ class Settings(BaseSettings):
     demo_mode: bool = False
     demo_contact_email: str = "business@manima.co.in"
     demo_contact_phone: str = "+91 93912 67369"
+    # Public test demo (needs DEMO_MODE too): one shared login and credit pool, no payments or account changes, and a
+    # small call allowance per person (phone number, browser and network). See app/core/demo.py.
+    demo_public: bool = False
+    demo_call_seconds: int = 60  # longest demo call; also set the Sarvam runtime agent's max call duration to this
+    demo_person_seconds: int = 60  # per phone number and per browser, ever
+    demo_network_seconds_per_day: int = 120  # per IP address, per day (India time)
     app_name: str = "Kokila"
     public_base_url: str = "http://localhost:8000"
     frontend_url: str = "http://localhost:3000"

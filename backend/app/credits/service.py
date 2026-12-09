@@ -122,6 +122,10 @@ def charge_call(db: Session, call: Any) -> CreditLedgerEntry | None:
     """Debit a finished call once (reference call:<id>). No-op for plan tenants and mock calls."""
     if call.is_mock or not is_prepaid(db, call.tenant_id):
         return None
+    from app.core.demo import is_public_demo
+
+    if is_public_demo() and call.direction == "outbound":
+        return None  # public demo: every outbound call is a test call, paid for in full when it was placed
     from app.agents.models import Agent
 
     agent = db.get(Agent, call.agent_id) if call.agent_id else None
@@ -157,9 +161,18 @@ def charge_number_rentals(db: Session, now: datetime | None = None) -> dict:
             (PhoneNumber.paid_until.is_(None)) | (PhoneNumber.paid_until <= now),
         )
     ).all()
+    from app.core.demo import is_public_demo
+
+    demo_free = is_public_demo()
     for n in numbers:
         tenant = db.get(Tenant, n.tenant_id)
         if tenant is None or tenant.billing_mode != "prepaid":
+            continue
+        if demo_free:  # public demo: numbers cost the demo pool nothing, so demo credits are spent only on calls
+            if n.rental_status == "overdue":
+                n.rental_status = "ok"
+                _sync_line(db, n)
+            n.paid_until = now + timedelta(days=30)
             continue
         fee = int(n.monthly_fee_minor or 0)
         if int(tenant.credit_balance_minor or 0) < fee:

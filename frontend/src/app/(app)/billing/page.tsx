@@ -6,7 +6,7 @@ import { Badge, Empty, ErrorBox, Loading, PageHeader, Stat, Table } from "@/comp
 import { useApi } from "@/hooks/useApi";
 import { api, download, fmtDate, fmtINR } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { demoMessage } from "@/lib/demo";
+import { demoMessage, goLiveMessage, isPublicDemo, useDemoInfo } from "@/lib/demo";
 import type { Page } from "@/types";
 
 type Plan = { id: string; code: string; name: string; price_minor: number; included_minutes: number; max_agents: number; max_concurrent_calls: number; max_users: number; features: Record<string, boolean>; overage_per_minute_minor: number | null };
@@ -204,7 +204,34 @@ function CreditsPanel({ onMessage }: { onMessage: (m: string) => void }) {
   );
 }
 
+/** Public test demo: show the shared demo pool; buying credits and plans is switched off. */
+function DemoBilling() {
+  const c = useApi<Credits>("/billing/credits");
+  const info = useDemoInfo();
+  const seconds = info?.limits?.person_seconds ?? 60;
+  return (
+    <div className="max-w-3xl">
+      <PageHeader title="Demo credits" subtitle="This is a test demo of Kokila. Payments are switched off here." />
+      <ErrorBox error={c.error} />
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Stat label="Shared demo credits left" value={c.data ? fmtINR(c.data.balance_minor) : "…"} hint="Shared by everyone trying this demo" />
+        <Stat label="Your free test call" value={`Up to ${seconds} seconds`} hint="One per person, phone number and browser" />
+      </div>
+      <div className="card mt-4 text-sm">
+        <h2 className="mb-1 font-semibold">Buying credits isn&apos;t available in the test demo</h2>
+        <p className="text-muted">When the demo credits run out, test calls pause for everyone. {goLiveMessage(info)}</p>
+      </div>
+    </div>
+  );
+}
+
 export default function Billing() {
+  const demo = useDemoInfo();
+  if (isPublicDemo(demo)) return <DemoBilling />;
+  return <FullBilling />;
+}
+
+function FullBilling() {
   const { can } = useAuth();
   const sub = useApi<Sub>("/billing/subscription");
   const plans = useApi<Plan[]>("/billing/plans");

@@ -20,6 +20,7 @@ from app.campaigns.router import router as campaigns_router
 from app.connect.router import router as connect_router
 from app.contacts.router import router as contacts_router
 from app.core.config import get_settings
+from app.core.demo import install_demo_guard
 from app.core.errors import install_error_handlers
 from app.core.logging import configure_logging
 from app.core.ratelimit import get_redis
@@ -51,13 +52,14 @@ app = FastAPI(
     redoc_url=None,
 )
 install_error_handlers(app)
+install_demo_guard(app)
 app.add_middleware(ApiActivityMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
-    allow_headers=["Authorization", "Content-Type", "X-Tenant-ID"],
+    allow_headers=["Authorization", "Content-Type", "X-Tenant-ID", "X-Kokila-Device"],
 )
 
 
@@ -118,7 +120,12 @@ def health() -> dict:
 @app.get("/api/v1/demo", tags=["ops"])
 def demo_info() -> dict:
     """Public: whether this deployment is a demo, and who to contact for the full application."""
-    return {"demo_mode": settings.demo_mode, "contact": {"email": settings.demo_contact_email, "phone": settings.demo_contact_phone}}
+    return {
+        "demo_mode": settings.demo_mode,
+        "demo_public": settings.demo_mode and settings.demo_public,
+        "contact": {"email": settings.demo_contact_email, "phone": settings.demo_contact_phone},
+        "limits": {"call_seconds": settings.demo_call_seconds, "person_seconds": settings.demo_person_seconds},
+    }
 
 
 @app.get("/ready", tags=["ops"])

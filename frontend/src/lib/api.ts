@@ -1,4 +1,4 @@
-import { demoMessage, loadDemoInfo } from "@/lib/demo";
+import { demoMessage, deviceId, loadDemoInfo } from "@/lib/demo";
 
 // Thin API client. Access token lives in memory; the refresh token is an httpOnly cookie set by the API.
 export class ApiError extends Error {
@@ -18,6 +18,10 @@ const TENANT_KEY = "kokila.tenant";
 
 export function setAccessToken(token: string | null) {
   accessToken = token;
+}
+
+export function hasSession(): boolean {
+  return accessToken !== null;
 }
 
 export function getTenantId(): string | null {
@@ -57,6 +61,8 @@ export async function api<T = unknown>(path: string, opts: Options = {}): Promis
   if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
   const tenant = getTenantId();
   if (tenant) headers["X-Tenant-ID"] = tenant;
+  const device = deviceId();
+  if (device) headers["X-Kokila-Device"] = device;
   let body: BodyInit | undefined;
   if (opts.form) body = opts.form;
   else if (opts.body !== undefined) {

@@ -95,7 +95,8 @@ def test_provider_error_text_is_the_demo_message(demo):
 
 def test_demo_info_endpoint(demo):
     body = _client().get("/api/v1/demo").json()
-    assert body == {"demo_mode": True, "contact": {"email": "business@manima.co.in", "phone": "+91 93912 67369"}}
+    assert body["demo_mode"] is True and body["demo_public"] is False
+    assert body["contact"] == {"email": "business@manima.co.in", "phone": "+91 93912 67369"}
 
 
 def test_forgot_password_without_email_on_demo(demo, monkeypatch):

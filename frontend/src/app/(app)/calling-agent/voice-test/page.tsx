@@ -6,17 +6,24 @@ import { useState } from "react";
 import { ErrorBox, Field, MockNotice, PageHeader } from "@/components/ui";
 import { useApi } from "@/hooks/useApi";
 import { api } from "@/lib/api";
+import { goLiveMessage, isPublicDemo, useDemoInfo } from "@/lib/demo";
 import { callableNumbers, numberForAgent } from "@/lib/numbers";
 import type { Agent, PhoneNumber } from "@/types";
+
+type Allowance = { demo_public: boolean; seconds_left?: number; person_seconds?: number; call_seconds?: number; pool_minor?: number; pool_empty?: boolean };
 
 const OUTCOMES = ["interested", "qualified", "not_interested", "callback_requested", "appointment_requested", "human_transfer", "do_not_call"];
 
 export default function VoiceTest() {
+  const demoInfo = useDemoInfo();
+  const publicDemo = isPublicDemo(demoInfo);
+  const allowance = useApi<Allowance>(publicDemo ? "/calls/test/allowance" : null);
   const agents = useApi<Agent[]>("/agents");
   const published = agents.data?.filter((a) => a.status === "published") ?? [];
   const numbers = useApi<PhoneNumber[]>("/phone-numbers");
   const [agentId, setAgentId] = useState("");
-  const [mode, setMode] = useState<"simulate" | "phone">("simulate");
+  const [modeChoice, setMode] = useState<"simulate" | "phone">("simulate");
+  const mode = publicDemo ? "phone" : modeChoice; // the public demo only offers the real test call
   const [lines, setLines] = useState("Hello, I want to know about 2BHK flats in Whitefield.\nMy budget is around 80 lakhs.");
   const [outcome, setOutcome] = useState("interested");
   const [language, setLanguage] = useState("en");
@@ -42,18 +49,33 @@ export default function VoiceTest() {
       setError(e);
     } finally {
       setBusy(false);
+      if (publicDemo) allowance.refetch();
     }
   };
+  const a = allowance.data;
+  const demoBlocked = publicDemo && !!a && (a.pool_empty || (a.seconds_left ?? 0) <= 0);
 
   return (
     <div className="max-w-3xl">
       <PageHeader title="Voice testing" subtitle="Exercise a published agent end-to-end through the real event pipeline." />
-      <div className="mb-4 flex gap-2" role="tablist">
-        <button role="tab" aria-selected={mode === "simulate"} className={mode === "simulate" ? "btn-primary" : "btn-secondary"} onClick={() => setMode("simulate")}>Simulated conversation</button>
-        <button role="tab" aria-selected={mode === "phone"} className={mode === "phone" ? "btn-primary" : "btn-secondary"} onClick={() => setMode("phone")}>Real test call</button>
-      </div>
+      {publicDemo ? (
+        <div className={`mb-4 rounded-lg border px-4 py-3 text-sm ${demoBlocked ? "border-red-200 bg-red-50 text-red-800" : "border-brand-200 bg-brand-50 text-brand-800"}`} role="status">
+          {!a ? "Checking your demo time…" : a.pool_empty ? (
+            <><span className="font-semibold">The demo credits are used up,</span> so new test calls are paused. {goLiveMessage(demoInfo)}</>
+          ) : (a.seconds_left ?? 0) <= 0 ? (
+            <><span className="font-semibold">Your demo is complete.</span> You have used your free test call. {goLiveMessage(demoInfo)}</>
+          ) : (
+            <><span className="font-semibold">Your demo time left: {a.seconds_left} seconds.</span> Enter your own Indian mobile number and Kokila will call you for up to {a.call_seconds ?? 60} seconds. One free test call per person.</>
+          )}
+        </div>
+      ) : (
+        <div className="mb-4 flex gap-2" role="tablist">
+          <button role="tab" aria-selected={mode === "simulate"} className={mode === "simulate" ? "btn-primary" : "btn-secondary"} onClick={() => setMode("simulate")}>Simulated conversation</button>
+          <button role="tab" aria-selected={mode === "phone"} className={mode === "phone" ? "btn-primary" : "btn-secondary"} onClick={() => setMode("phone")}>Real test call</button>
+        </div>
+      )}
       <div className="card space-y-4">
-        {mode === "simulate" ? <MockNotice /> : (
+        {mode === "simulate" ? <MockNotice /> : publicDemo ? null : (
           <p className="rounded-lg bg-panel px-4 py-2 text-xs text-muted">Kokila calls your own number with this agent. Needs a published agent and an active plan or credits. The call appears in Conversations a few seconds after it ends.</p>
         )}
         <Field label="Agent">
@@ -82,10 +104,10 @@ export default function VoiceTest() {
           </div>
         )}
         <ErrorBox error={error} />
-        <button className="btn-primary" disabled={busy || published.length === 0} onClick={go}>{busy ? "Running…" : mode === "simulate" ? "Run simulation" : "Place test call"}</button>
+        <button className="btn-primary" disabled={busy || published.length === 0 || demoBlocked} onClick={go}>{busy ? "Running…" : mode === "simulate" ? "Run simulation" : "Place test call"}</button>
         {result && (
           <div className="rounded-lg border border-line bg-panel p-4 text-sm">
-            {typeof result.call_id === "string" ? <>Simulation stored. <Link className="text-brand-700 underline" href={`/calling-agent/calls/${result.call_id}`}>Open call detail</Link></> : <>Calling now. Your phone should ring in a few seconds.</>}
+            {typeof result.call_id === "string" ? <>Simulation stored. <Link className="text-brand-700 underline" href={`/calling-agent/calls/${result.call_id}`}>Open call detail</Link></> : <>Calling now. Your phone should ring in a few seconds.{publicDemo ? ` The call ends after ${a?.call_seconds ?? 60} seconds.` : ""}</>}
           </div>
         )}
       </div>

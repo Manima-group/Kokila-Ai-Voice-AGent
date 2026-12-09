@@ -11,6 +11,7 @@ import { useApi } from "@/hooks/useApi";
 import { fmtDate } from "@/lib/api";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { isPublicDemo, useDemoInfo } from "@/lib/demo";
 
 type NavItem = { href: string; label: string; icon: IconName; perm?: string; cap?: string; exact?: boolean; section?: string };
 
@@ -49,6 +50,9 @@ const ASSISTANT_NAV: NavItem[] = [
   { href: "/assistant/personal", label: "Personal mode", icon: "user", cap: "assistant.personal" },
 ];
 
+// Public test demo: visitors see only what they can try. Other pages are locked by the API anyway.
+const DEMO_PAGES = new Set(["/overview", "/calling-agent", "/help", "/calling-agent/agents", "/calling-agent/voice-test", "/calling-agent/analytics", "/billing"]);
+
 const PRODUCT_CAP: Record<string, string> = { "/calling-agent": "product.calling_agent", "/assistant": "product.business_assistant" };
 
 export function product(path: string): "calling-agent" | "assistant" | null {
@@ -63,6 +67,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
   const [open, setOpen] = useState(false);
   const prod = product(path);
+  const publicDemo = isPublicDemo(useDemoInfo());
 
   useEffect(() => {
     if (!loading && !me) router.replace(`/login?next=${encodeURIComponent(path)}`);
@@ -72,7 +77,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   if (loading || !me) return <Loading label="Checking your session…" />;
 
   const nav = prod === "calling-agent" ? CALLING_NAV : prod === "assistant" ? ASSISTANT_NAV : PLATFORM_NAV;
-  const items = nav.filter((n) => (!n.perm || can(n.perm)) && (!n.cap || hasCap(n.cap)));
+  const items = nav.filter((n) => (!n.perm || can(n.perm)) && (!n.cap || hasCap(n.cap)) && (!publicDemo || DEMO_PAGES.has(n.href)));
   const active = (n: NavItem) => (n.exact ? path === n.href : path === n.href || path.startsWith(`${n.href}/`));
   const productKey = prod ? PRODUCT_CAP[`/${prod}`] : null;
   const locked = productKey && capsLoaded && !hasCap(productKey);
@@ -105,7 +110,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
             </div>
           ))}
           {prod === "calling-agent" && can("billing:read") && <CreditsCard />}
-          {!prod && can("audit:read") && (
+          {!prod && !publicDemo && can("audit:read") && (
             <Link href="/audit" className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm ${path.startsWith("/audit") ? "bg-brand-50 font-medium text-brand-700" : "hover:bg-panel"}`}>
               <Icon name="shield" className="text-muted" /> Audit log
             </Link>
@@ -214,6 +219,7 @@ function Notifications() {
 
 function ProfileMenu({ name, email, role, onSignOut }: { name: string; email: string; role?: string; onSignOut: () => void }) {
   const [open, setOpen] = useState(false);
+  const publicDemo = isPublicDemo(useDemoInfo());
   const initials = name.split(" ").map((p) => p[0]).slice(0, 2).join("").toUpperCase();
   return (
     <div className="relative">
@@ -225,8 +231,8 @@ function ProfileMenu({ name, email, role, onSignOut }: { name: string; email: st
             <div className="text-xs text-muted">{email}</div>
             {role && <div className="mt-1 text-xs text-muted">{role.replace("_", " ")}</div>}
           </div>
-          <Link href="/settings" className="block rounded-lg px-3 py-2 text-sm hover:bg-panel" onClick={() => setOpen(false)}>Settings</Link>
-          <Link href="/account/security" className="block rounded-lg px-3 py-2 text-sm hover:bg-panel" onClick={() => setOpen(false)}>Security &amp; two-factor login</Link>
+          {!publicDemo && <Link href="/settings" className="block rounded-lg px-3 py-2 text-sm hover:bg-panel" onClick={() => setOpen(false)}>Settings</Link>}
+          {!publicDemo && <Link href="/account/security" className="block rounded-lg px-3 py-2 text-sm hover:bg-panel" onClick={() => setOpen(false)}>Security &amp; two-factor login</Link>}
           <button className="block w-full rounded-lg px-3 py-2 text-left text-sm text-red-600 hover:bg-red-50" onClick={onSignOut}>Sign out</button>
         </div>
       )}
